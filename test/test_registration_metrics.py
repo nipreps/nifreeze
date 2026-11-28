@@ -30,8 +30,7 @@ import pytest
 from scipy import ndimage
 from test_registration_conventions import SKIP_ELASTIX, _motion, _move, _volume
 
-from nifreeze.registration.gem import _itk_image, _stage_array, _stage_image
-from nifreeze.registration.itk_backend import get_settings
+from nifreeze.registration.gem import _itk_image, _stage_array, _stage_image, get_settings
 from nifreeze.registration.metrics import (
     BINS_ERROR_MSG,
     KIND_ERROR_MSG,
@@ -63,7 +62,6 @@ class _ITKMetrics:
     def __init__(self, stage, fixed, moving, spacing, origin, points):
         import itk
 
-        sigma = float(stage.get("smoothing_sigma", 0.0))
         shrink = int(stage.get("shrink_factor", 1))
         pointset = itk.PointSet[itk.F, 3].New()
         for n, point in enumerate(np.asarray(points).T):
@@ -71,9 +69,7 @@ class _ITKMetrics:
         self.arrays = (fixed, moving)  # the stage images may only view them
         self.metrics, self.transforms, self.images = [], [], []
         for pair in zip(fixed, moving, strict=True):
-            images = [
-                _stage_image(_itk_image(values, spacing, origin), sigma, shrink) for values in pair
-            ]
+            images = [_stage_image(_itk_image(values, spacing, origin), shrink) for values in pair]
             kind = type(images[0])
             if stage["metric"] == "mattes":
                 metric = itk.MattesMutualInformationImageToImageMetricv4[kind, kind].New()
@@ -369,9 +365,9 @@ def test_the_value_is_itks(number):
     )
     # As ITK's point set holds them
     points = (ORIGIN + SPACING * index).T.astype("float32").astype(float)
-    sigma, shrink = float(stage.get("smoothing_sigma", 0.0)), int(stage.get("shrink_factor", 1))
+    shrink = int(stage.get("shrink_factor", 1))
     staged = [
-        [_stage_array(values, SPACING, ORIGIN, sigma, shrink) for values in images]
+        [_stage_array(values, SPACING, ORIGIN, shrink) for values in images]
         for images in (fixed, moving)
     ]
     ours = ImageMetrics(
