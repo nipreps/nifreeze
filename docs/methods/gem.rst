@@ -99,40 +99,52 @@ How GEM is estimated
 --------------------
 Estimating GEM is one registration of all the volumes at once, with one set of
 parameters, in which each volume moves by its own field.
-The cost is the sum, over the volumes, of ITK's similarity metric between each
-volume and its target, run in the stages of the ``itk`` section of
-:data:`~nifreeze.registration.base.AFFINE`.
+Each volume is compared where it was acquired, on the grid its eddy currents distorted:
+a forward model, as in ``eddy`` :footcite:p:`andersson_integrated_2016`.
+The cost is the sum, over the volumes, of a similarity metric between each volume as
+acquired, the metric's fixed image, and its target, the moving image.
+The target is read through the inverse of the volume's mapping: the field's inverse,
+then the head motion's.
+Each point is mapped as the target is read, so the target is never resampled.
 NiFreeze computes each volume's similarity, Mattes mutual information or correlation, and
-its derivative (:class:`~nifreeze.registration.metrics.ImageMetrics`), and scipy's
-L-BFGS-B estimates the model's parameters.
+its derivative with respect to that inverse
+(:class:`~nifreeze.registration.metrics.ImageMetrics`); GEM brings the derivative back to
+the model's parameters, which scipy's L-BFGS-B estimates.
 The similarity's value is ITK's.
 Its derivative is the value's own, through the slope of the linearly interpolated
-volume, whereas ITK's takes the volume's slope by central differences, half a voxel
-either side of each point: close to the cost's minimum, that slope points the fit away
-from it (`#790 <https://github.com/nipreps/nifreeze/issues/790>`__).
+target, whereas ITK's takes that slope by central differences, half a voxel either side
+of each point: close to the cost's minimum, that slope points the fit away from it
+(`#790 <https://github.com/nipreps/nifreeze/issues/790>`__).
 The volumes are evaluated in blocks spread over ``num_threads`` threads (by default, as
-many as the CPUs the process may run on), which also run ITK's smoothing and shrinking
-of the images.
+many as the CPUs the process may run on), which also run ITK's shrinking of the images.
 Each stage runs until it converges, when no component of the cost's derivative exceeds
 the tolerance (``tolerance``, per volume), or until it stalls, when no lower cost is
 found along the derivative; not for a set number of iterations.
 A stage that reaches ``max_iterations`` is capped, with a warning, and the estimator
 prints how each stage ended
 (`#789 <https://github.com/nipreps/nifreeze/issues/789>`__).
-The images are prepared as for ITK's registration of each volume on its own: clipped to
-the volume's intensity window, winsorized and histogram-matched as the settings ask.
 
-This implementation is the *prediction GEM*: it estimates the fields in the
-reference (*prediction*) space.
-The alternative under study, the *acquired GEM*
-(`#776 <https://github.com/nipreps/nifreeze/issues/776>`__), estimates them in the
-acquired space (i.e., the moved and eddy-distorted volume from the scanner).
-In an implementation oversight that nonetheless performed well,
-the prediction GEM applies each estimated field in the acquired space's
-coordinates, after the volume's head motion.
-It was not reached by deriving the equations and accepting a trade-off.
-Nonetheless, as it is estimated in the reference space, the field
-analytically applies first, before the head motion
+The volume as acquired is read exactly.
+It is smoothed once, as it is added, with the cubic B-spline (1/6, 2/3, 1/6 along each
+axis), and the stages smooth neither image.
+Each stage's points sit at the centres of its (shrunk) voxels, with no random offset
+within them.
+They are drawn once, the same for every volume, within the union of the brain mask
+moved into each volume by its head motion, dilated by two voxels.
+The stages are those of the ``gem`` section of
+:data:`~nifreeze.registration.base.AFFINE` (:func:`~nifreeze.registration.gem.get_settings`):
+Mattes mutual information on images shrunk by two, then correlation at full
+resolution.
+The images are prepared as for ITK's registration of each volume on its own: clipped to
+the smoothed volume's intensity window, winsorized and histogram-matched as the
+settings ask.
+
+This implementation is the *acquired GEM*
+(`#776 <https://github.com/nipreps/nifreeze/issues/776>`__): it estimates the fields in
+the acquired space (i.e., the moved and eddy-distorted volume from the scanner), and
+applies each in that space's coordinates, after the volume's head motion.
+It replaces the *prediction GEM*, which estimated them in the reference
+(*prediction*) space and applied them in the same way
 (`#787 <https://github.com/nipreps/nifreeze/issues/787>`__).
 
 Running GEM
@@ -371,6 +383,7 @@ GEM differs from it in four ways:
 
 1. GEM is fitted on the images, in one registration of all the volumes, while ``eddy``
    fits its model to the volumes' own estimates, each counting the same.
+   Both compare each volume where it was acquired, with the prediction moved into it.
 2. GEM estimates the exponent, or holds it at a value the caller gives; ``eddy``
    holds it at 1.
 3. GEM's zero point is given.
