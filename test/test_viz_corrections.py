@@ -32,7 +32,6 @@ from scipy.spatial.transform import Rotation
 
 from nifreeze.data.base import to_nifti
 from nifreeze.data.dmri import DWI
-from nifreeze.data.dmri.utils import realign_bvecs
 from nifreeze.viz import corrections
 from nifreeze.viz.corrections import COMPASS, Timing, animate_corrections
 
@@ -213,22 +212,38 @@ def test_the_quiver_of_a_translation():
     assert "h0" not in sagittal  # right is away from the viewer of a sagittal cut: crosses
 
 
-def test_the_compass_turns_with_the_head():
-    """The b-vector turns with the head during the realignment, as the output b-vectors."""
+def test_the_compass_turns_with_the_data():
+    """The b-vector turns about the dial's centre as the realignment turns the data."""
     layout = corrections._layout(_dwi(), cuts=3)
     axial = _view(layout, "axial")
-    quarter = _rigid([0, 0, 90], [0, 0, 0])
-    start = np.array([1.0, 0.0, 0.0])
-    end = realign_bvecs(start, quarter)  # the head's -y
+    back = np.linalg.inv(_rigid([10, 0, 90], [1.0, -2.0, 0.5]))  # a quarter turn, tilted
+    travel = axial.project(back)
+    centre = corrections._dial(axial)
 
-    compass = corrections._compass(axial, start, end)
-    tip = re.search(r'd="M[-\d.]+ [-\d.]+l([-\d.]+) ([-\d.]+)l', compass)
+    compass = corrections._compass(axial, np.array([1.0, 0.0, 0.0]), travel)
+    arrow = re.search(r'd="M([-\d.]+) ([-\d.]+)l([-\d.]+) ([-\d.]+)l', compass)
     turn = re.search(r"--turn:matrix\(([^)]*)\)", compass)
-    assert tip is not None and turn is not None
-    np.testing.assert_allclose(np.array(tip.groups(), dtype=float), [COMPASS, 0.0], atol=0.06)
-    a, b, c, d, *_ = map(float, turn[1].split(","))
-    # The head's -y is drawn downward: a quarter turn clockwise on the screen
-    np.testing.assert_allclose([a, b, c, d], [0.0, 1.0, -1.0, 0.0], atol=1e-4)
+    assert arrow is not None and turn is not None
+    base, tip = np.array(arrow.groups(), dtype=float).reshape(2, 2)
+    np.testing.assert_allclose(base, centre, atol=0.06)
+    np.testing.assert_allclose(tip, [COMPASS, 0.0], atol=0.06)  # right is drawn rightward
+    a, b, c, d, e, f = map(float, turn[1].split(","))
+    linear = np.array([[a, c], [b, d]])
+    np.testing.assert_allclose(linear, travel[:, :2], atol=1e-4)
+    np.testing.assert_allclose(linear @ centre + [e, f], centre, atol=0.01)
+
+
+def test_the_legend_wraps():
+    """The legend's entries wrap into rows as wide as the panel."""
+    width = 300.0
+    legend, rows = corrections._legend(0.0, width, (10.0, 30.0), True)
+    texts = re.findall(r'<text class="legend" x="([-\d.]+)" y="([-\d.]+)">([^<]*)</text>', legend)
+    assert len(texts) == 6 and rows > 1
+    assert len({y for _, y, _ in texts}) == rows
+    for x, _, text in texts:
+        assert float(x) + corrections._width(text, corrections.FONTS["legend"]) <= (
+            corrections.LEFT + width
+        )
 
 
 def _opacity(style: str, name: str, time: float, end: float) -> float:
@@ -295,6 +310,14 @@ def test_the_document(tmp_path, eddy):
     assert legend == (["eddy currents (arrows ×30)"] if eddy else []) + [
         "head motion (arrows ×10)"
     ]
+    # The b-vector turns as the data do on each cut
+    cells = svg.split('clip-path="url(#cell')[1:]
+    assert len(cells) == 2 * 9
+    for cell in cells:
+        data = re.search(r'class="go-m" style="--end:matrix\(([^)]*)\)', cell)
+        bvec = re.search(r"--turn:matrix\(([^)]*)\)", cell)
+        assert data is not None and bvec is not None
+        assert data[1].split(",")[:4] == bvec[1].split(",")[:4]
     images = list(root.iter("{http://www.w3.org/2000/svg}image"))
     assert len(images) == 2 * (3 if eddy else 2)
     # The field is undone first: its travel plays inside the head motion's
