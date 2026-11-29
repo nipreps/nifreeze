@@ -55,8 +55,8 @@ Drawn throughout:
 
 * the brain mask at the reference position (dashed), and the mask moved by head motion
   and the eddy currents (solid), which travels with the data into the reference;
-* in each cut's corner, the b-vector projected onto the cut, which turns with the head
-  during the realignment, as the b-vectors the command line writes do;
+* in each cut's corner, the b-vector projected onto the cut, which turns with the data
+  during the realignment;
 * across a cut, ``⊙`` points toward the viewer and ``⊗`` away from them.
 
 The quivers are drawn ``magnify`` times their size (by default, ×30 for the eddy
@@ -87,7 +87,6 @@ from skimage.measure import approximate_polygon, find_contours
 
 from nifreeze.data.base import ImageGrid
 from nifreeze.data.dmri import DWI
-from nifreeze.data.dmri.utils import realign_bvecs
 from nifreeze.registration.gem import _zero_at, field_of_view_centre
 from nifreeze.registration.utils import displacements_within_mask
 
@@ -484,29 +483,24 @@ def _quiver(view: _View, mapping: np.ndarray, mask: np.ndarray, magnify: float) 
     return "".join(paths)
 
 
-def _turn(centre: np.ndarray, start: np.ndarray, end: np.ndarray) -> np.ndarray:
-    """The rotation and scaling about ``centre`` that takes vector ``start`` to ``end``."""
-    if np.hypot(*start) < 1e-3 or np.hypot(*end) < 1e-3:
-        return np.c_[np.eye(2), np.zeros(2)]
-    ratio = complex(*end) / complex(*start)
-    linear = np.array([[ratio.real, -ratio.imag], [ratio.imag, ratio.real]])
-    return np.c_[linear, centre - linear @ centre]
-
-
 def _dial(view: _View) -> np.ndarray:
     """The centre of the b-vector's compass, in the cut's top-right corner."""
     return view.origin + np.array([view.size[0] - COMPASS - 2.0, COMPASS + 2.0])
 
 
-def _compass(view: _View, start: np.ndarray, end: np.ndarray) -> str:
-    """The b-vector on a cut: its projection as an arrow, and its part across the cut."""
+def _compass(view: _View, bvec: np.ndarray, travel: np.ndarray) -> str:
+    """
+    The b-vector on a cut: its projection as an arrow and its part across the cut, which
+    turn as ``travel`` (the realignment's ``2 x 3`` affine on the panel) turns the data.
+    """
     centre = _dial(view)
-    tips = [COMPASS * np.sign(view.matrix) @ v for v in (start, end)]
-    across = _across(centre, 0.6 * COMPASS * float(start @ view.toward), COMPASS)
+    linear = travel[:, :2]
+    turn = np.c_[linear, centre - linear @ centre]
+    tip = COMPASS * np.sign(view.matrix) @ bvec
+    across = _across(centre, 0.6 * COMPASS * float(bvec @ view.toward), COMPASS)
     return (
-        f'<g class="turn" style="--turn:{_matrix(_turn(centre, *tips))}">'
-        f'<path class="b" d="{_arrow(centre, tips[0], head=3.5)}"/></g>'
-        + (f'<path class="b" d="{across}"/>' if across else "")
+        f'<g class="turn" style="--turn:{_matrix(turn)}">'
+        f'<path class="b" d="{_arrow(centre, tip, head=3.5)}{across}"/></g>'
     )
 
 
@@ -586,9 +580,7 @@ def _volume(
     moved = layout.canonical(moved)
     unwarp = layout.local(np.linalg.inv(field))  # where the field sends the volume's points
     back = layout.local(np.linalg.inv(head))  # and where head motion sends them next
-    bvec = dataset.gradients[index, :3]
-    start = layout.direction(bvec)
-    end = layout.direction(realign_bvecs(bvec, head))
+    bvec = layout.direction(dataset.gradients[index, :3])
 
     cells = []
     for v, view in enumerate(layout.views):
@@ -621,7 +613,7 @@ def _volume(
         cells.append(
             f'<g clip-path="url(#cell{v})">{stack}'
             f'<g class="go-m" style="--end:{_matrix(travel)}">{outline}</g>'
-            f"{quivers}{_compass(view, start, end)}</g>"
+            f"{quivers}{_compass(view, bvec, travel)}</g>"
         )
 
     mask_img = nb.Nifti1Image(brain.astype("uint8"), dataset.affine)
