@@ -106,12 +106,19 @@ GAP = 4.0
 """Space between cuts (mm)."""
 SPACING = 20.0
 """Space between the quiver's arrows (mm)."""
-COMPASS = 7.0
+COMPASS = 10.0
 """Radius of the b-vector's compass (mm)."""
 SMALLEST = 0.8
 """Arrows and marks smaller than this (mm, as drawn) are left out."""
-LEFT, TOP = 34.0, 30.0
+LEFT, TOP = 56.0, 40.0
 """Room for the row labels and the header (mm)."""
+FONTS = {"title": 11.0, "detail": 9.0, "state": 13.0, "legend": 9.0, "button": 8.0}
+"""Font sizes (mm): the title and row labels, the shifts under the title, the step's
+label, the legend and cuts' labels, and the buttons."""
+ROW = 13.0
+"""Space between the legend's rows (mm)."""
+SWATCH = 10.0
+"""Length of the legend's swatches (mm)."""
 COLORS = {
     "text": "#f0efec",
     "muted": "#8f8d88",
@@ -411,12 +418,15 @@ def _inverse(affine: np.ndarray) -> np.ndarray:
     return full[:2]
 
 
-def _arrow(base: np.ndarray, vector: np.ndarray) -> str:
-    """An arrow as SVG path data: the shaft from ``base``, then the head's two strokes."""
+def _arrow(base: np.ndarray, vector: np.ndarray, head: float = 2.5) -> str:
+    """
+    An arrow as SVG path data: the shaft from ``base``, then the head's two strokes, at
+    most ``head`` long.
+    """
     length = float(np.hypot(*vector))
     if length < SMALLEST:
         return ""
-    head = min(0.35 * length, 2.5)
+    head = min(0.35 * length, head)
     left, right = (
         head * np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]) @ vector / length
         for a in np.radians([152, -152])
@@ -483,14 +493,19 @@ def _turn(centre: np.ndarray, start: np.ndarray, end: np.ndarray) -> np.ndarray:
     return np.c_[linear, centre - linear @ centre]
 
 
+def _dial(view: _View) -> np.ndarray:
+    """The centre of the b-vector's compass, in the cut's top-right corner."""
+    return view.origin + np.array([view.size[0] - COMPASS - 2.0, COMPASS + 2.0])
+
+
 def _compass(view: _View, start: np.ndarray, end: np.ndarray) -> str:
     """The b-vector on a cut: its projection as an arrow, and its part across the cut."""
-    centre = view.origin + np.array([view.size[0] - COMPASS - 1.5, COMPASS + 1.5])
+    centre = _dial(view)
     tips = [COMPASS * np.sign(view.matrix) @ v for v in (start, end)]
     across = _across(centre, 0.6 * COMPASS * float(start @ view.toward), COMPASS)
     return (
         f'<g class="turn" style="--turn:{_matrix(_turn(centre, *tips))}">'
-        f'<path class="b" d="{_arrow(centre, tips[0])}"/></g>'
+        f'<path class="b" d="{_arrow(centre, tips[0], head=3.5)}"/></g>'
         + (f'<path class="b" d="{across}"/>' if across else "")
     )
 
@@ -624,16 +639,16 @@ def _volume(
     detail += f"head motion {sizes[0]:.2f} mm"
     right = LEFT + layout.width
     labels = [
-        f'<text class="lab-o state" x="{_n(right)}" y="12">original</text>',
-        f'<text class="lab-e state" x="{_n(right)}" y="12">eddy-corrected</text>'
+        f'<text class="lab-o state" x="{_n(right)}" y="15">original</text>',
+        f'<text class="lab-e state" x="{_n(right)}" y="15">eddy-corrected</text>'
         if eddy is not None
         else "",
-        f'<text class="lab-r state" x="{_n(right)}" y="12">realigned</text>',
+        f'<text class="lab-r state" x="{_n(right)}" y="15">realigned</text>',
     ]
     return (
         f'<g class="slot" data-index="{index}"><defs>{"".join(images)}</defs>'
-        f'<text x="{_n(LEFT)}" y="12" class="title">{title}</text>'
-        f'<text x="{_n(LEFT)}" y="21" class="detail">{detail}</text>'
+        f'<text x="{_n(LEFT)}" y="15" class="title">{title}</text>'
+        f'<text x="{_n(LEFT)}" y="29" class="detail">{detail}</text>'
         + "".join(labels)
         + "".join(cells)
         + "</g>"
@@ -719,8 +734,9 @@ def _style(timing: Timing, eddy: bool) -> str:
         ".js .on, .js .on * { animation-iteration-count: 1 !important; }",
         "image { image-rendering: optimizeQuality; }",
         f"text {{ fill: {COLORS['text']}; }}",
-        ".title { font-size: 7px; } .detail { font-size: 5px; fill: " + COLORS["muted"] + "; }",
-        ".state { font-size: 10px; text-anchor: end; font-weight: bold; }",
+        f".title {{ font-size: {FONTS['title']:g}px; }}"
+        f" .detail {{ font-size: {FONTS['detail']:g}px; fill: {COLORS['muted']}; }}",
+        f".state {{ font-size: {FONTS['state']:g}px; text-anchor: end; font-weight: bold; }}",
         f".lab-o {{ fill: {COLORS['text']}; }} .lab-e {{ fill: {COLORS['moved']}; }}"
         f" .lab-r {{ fill: {COLORS['bvec']}; }}",
         "path { fill: none; stroke-linecap: round; stroke-linejoin: round; }",
@@ -728,13 +744,13 @@ def _style(timing: Timing, eddy: bool) -> str:
         f".ref {{ stroke: {COLORS['reference']}; stroke-width: 0.6; stroke-dasharray: 2 1.5; }}",
         f".q-m {{ stroke: {COLORS['motion']}; stroke-width: 0.6; }}",
         f".q-e {{ stroke: {COLORS['eddy']}; stroke-width: 0.6; }}",
-        f".b {{ stroke: {COLORS['bvec']}; stroke-width: 0.8; }}",
-        f".dial {{ stroke: {COLORS['muted']}; stroke-width: 0.3; }}",
+        f".b {{ stroke: {COLORS['bvec']}; stroke-width: 1.2; }}",
+        f".dial {{ stroke: {COLORS['muted']}; stroke-width: 0.4; }}",
         ".controls { display: none; } .js .controls { display: inline; }",
         ".button { cursor: pointer; } .button rect { fill: #2b2a28; stroke: #5d5b57;"
         " stroke-width: 0.3; } .button:hover rect { fill: #3d3b38; }",
-        ".button text { font-size: 4.5px; text-anchor: middle; }",
-        ".legend { font-size: 4.5px; fill: " + COLORS["muted"] + "; }",
+        f".button text {{ font-size: {FONTS['button']:g}px; text-anchor: middle; }}",
+        f".legend {{ font-size: {FONTS['legend']:g}px; fill: {COLORS['muted']}; }}",
     ]
     for name, stops in animations.items():
         rules.append(_keyframes(name, end, stops))
@@ -804,6 +820,7 @@ _SCRIPT = """
 
 
 def _controls(top: float, width: float) -> str:
+    """The buttons, from ``top`` down, and the progress bar under them."""
     buttons = [
         ("previous", "◀ previous", 0),
         ("pause", "❚❚ pause", 1),
@@ -811,32 +828,40 @@ def _controls(top: float, width: float) -> str:
         ("slower", "− slower", 4),
         ("faster", "faster +", 5),
     ]
+    size, step = (48.0, 13.0), 52.0
+    baseline = top + size[1] / 2 + 0.35 * FONTS["button"]
     parts = ['<g class="controls">']
     for action, label, slot in buttons:
-        x = LEFT + slot * 24
+        x = LEFT + slot * step
         text_id = ' id="pause"' if action == "pause" else ""
         parts.append(
             f'<g class="button" data-action="{action}"><rect x="{_n(x)}" y="{_n(top)}" '
-            f'width="22" height="8" rx="1.5"/><text{text_id} x="{_n(x + 11)}" '
-            f'y="{_n(top + 5.6)}">{label}</text></g>'
+            f'width="{_n(size[0])}" height="{_n(size[1])}" rx="2"/><text{text_id} '
+            f'x="{_n(x + size[0] / 2)}" y="{_n(baseline)}">{label}</text></g>'
         )
     parts.append(
-        f'<text id="speed" class="legend" x="{_n(LEFT + 3 * 24 + 11)}" y="{_n(top + 5.6)}" '
-        'text-anchor="middle">1×</text>'
+        f'<text id="speed" class="legend" x="{_n(LEFT + 3 * step + size[0] / 2)}" '
+        f'y="{_n(baseline)}" text-anchor="middle">1×</text>'
     )
-    bar = top + 12
+    bar = top + size[1] + 5
     parts.append(
         f'<rect id="track" class="button" x="{_n(LEFT)}" y="{_n(bar)}" width="{_n(width)}" '
-        'height="3" fill="#2b2a28"/>'
-        f'<rect id="done" class="button" x="{_n(LEFT)}" y="{_n(bar)}" width="0" height="3" '
+        'height="4" fill="#2b2a28"/>'
+        f'<rect id="done" class="button" x="{_n(LEFT)}" y="{_n(bar)}" width="0" height="4" '
         f'fill="{COLORS["moved"]}"/>'
     )
     parts.append("</g>")
     return "".join(parts)
 
 
-def _legend(top: float, magnify: tuple[float, float], eddy: bool) -> str:
-    entries = [
+def _width(text: str, size: float) -> float:
+    """About how wide a text is drawn (mm), at a font size."""
+    return 0.55 * size * len(text)
+
+
+def _legend(top: float, width: float, magnify: tuple[float, float], eddy: bool) -> tuple[str, int]:
+    """The legend, its first row's baseline at ``top``, in rows ``width`` wide; and its rows."""
+    entries: list[tuple[str | None, str]] = [
         ("ref", "brain mask, reference"),
         ("mc", "brain mask, moved by head motion" + (" and eddy currents" if eddy else "")),
     ]
@@ -844,19 +869,22 @@ def _legend(top: float, magnify: tuple[float, float], eddy: bool) -> str:
         entries.append(("q-e", f"eddy currents (arrows ×{magnify[1]:g})"))
     entries.append(("q-m", f"head motion (arrows ×{magnify[0]:g})"))
     entries.append(("b", "b-vector"))
-    parts, x = [], LEFT
+    entries.append((None, "⊙ toward you, ⊗ away (across the cut)"))
+    parts, x, row = [], LEFT, 0
     for style, label in entries:
-        parts.append(
-            f'<path class="{style}" style="opacity: 1; animation: none" '
-            f'd="M{_n(x)} {_n(top - 1.5)}h7"/>'
-            f'<text class="legend" x="{_n(x + 9)}" y="{_n(top)}">{label}</text>'
-        )
-        x += 11 + 2.3 * len(label)
-    parts.append(
-        f'<text class="legend" x="{_n(x)}" y="{_n(top)}">'
-        "⊙ toward you, ⊗ away (across the cut)</text>"
-    )
-    return "".join(parts)
+        swatch = SWATCH + 3 if style else 0.0
+        size = swatch + _width(label, FONTS["legend"])
+        if x > LEFT and x + size > LEFT + width:
+            x, row = LEFT, row + 1
+        y = top + row * ROW
+        if style:
+            parts.append(
+                f'<path class="{style}" style="opacity: 1; animation: none" '
+                f'd="M{_n(x)} {_n(y - 0.35 * FONTS["legend"])}h{_n(SWATCH)}"/>'
+            )
+        parts.append(f'<text class="legend" x="{_n(x + swatch)}" y="{_n(y)}">{label}</text>')
+        x += size + 10
+    return "".join(parts), row + 1
 
 
 def animate_corrections(
@@ -930,25 +958,28 @@ def animate_corrections(
             overlays.append(
                 f'<path class="ref" d="{view.outline(view.cut(brain, layout.low, layout.high))}"/>'
             )
-        centre = view.origin + np.array([view.size[0] - COMPASS - 1.5, COMPASS + 1.5])
+        centre = _dial(view)
         overlays.append(
             f'<circle class="dial" cx="{_n(centre[0])}" cy="{_n(centre[1])}" '
             f'r="{_n(COMPASS)}" fill="none"/>'
-            f'<text class="legend" x="{_n(view.origin[0] + 1.5)}" '
-            f'y="{_n(view.origin[1] + view.size[1] - 1.5)}">'
+            f'<text class="legend" x="{_n(view.origin[0] + 2)}" '
+            f'y="{_n(view.origin[1] + view.size[1] - 2)}">'
             f"{'xyz'[view.normal]} = {view.index}</text>"
         )
     for name in ORIENTATIONS:
         rows = [view for view in layout.views if view.orientation == name]
         middle = rows[0].origin[1] + rows[0].size[1] / 2
         overlays.append(
-            f'<text class="title" x="{_n(LEFT - 3)}" y="{_n(middle + 2)}" '
+            f'<text class="title" x="{_n(LEFT - 4)}" '
+            f'y="{_n(middle + 0.35 * FONTS["title"])}" '
             f'text-anchor="end">{name.capitalize()}</text>'
         )
 
     bottom = TOP + layout.height
     width = LEFT + layout.width + 4
-    height = bottom + 36
+    legend, lines = _legend(bottom + ROW, layout.width, factors, eddy)
+    controls = bottom + ROW * lines + 6
+    height = controls + 28
     svg = [
         '<svg xmlns="http://www.w3.org/2000/svg" '
         f'viewBox="0 0 {_n(width)} {_n(height)}" font-family="sans-serif">',
@@ -957,8 +988,8 @@ def animate_corrections(
         f'<rect width="{_n(width)}" height="{_n(height)}" fill="black"/>',
         *slots,
         *overlays,
-        _legend(bottom + 9, factors, eddy),
-        _controls(bottom + 14, layout.width),
+        legend,
+        _controls(controls, layout.width),
         f"<script><![CDATA[{_SCRIPT % {'speeds': list(SPEEDS)}}]]></script>",
         "</svg>",
     ]
