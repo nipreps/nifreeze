@@ -871,7 +871,7 @@ def _legend(top: float, width: float, magnify: tuple[float, float], eddy: bool) 
         y = top + row * ROW
         if style:
             parts.append(
-                f'<path class="{style}" style="opacity: 1; animation: none" '
+                f'<path class="{style}" style="opacity: 1; animation: none; stroke-width: 1.2" '
                 f'd="M{_n(x)} {_n(y - 0.35 * FONTS["legend"])}h{_n(SWATCH)}"/>'
             )
         parts.append(f'<text class="legend" x="{_n(x + swatch)}" y="{_n(y)}">{label}</text>')
