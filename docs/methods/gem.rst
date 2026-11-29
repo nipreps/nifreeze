@@ -202,7 +202,7 @@ The default run took 15 min on six CPUs.
 .. raw:: html
 
    <object data="../_static/gem/corrections-phantom.svg" type="image/svg+xml"
-           style="width: 100%; aspect-ratio: 598 / 498">
+           style="width: 100%; aspect-ratio: 620 / 532">
      <p><a href="https://gin.g-node.org/nipreps-data/tests-nifreeze/raw/master/docs/corrections-phantom.svg">
      The animation</a> (21 MB) is downloaded when the documentation is built.</p>
    </object>
@@ -216,8 +216,7 @@ The data travel at true scale.
 A displacement across the cut is drawn as a circle of that size: ⊙ toward you, ⊗ away.
 With phase encoding along :math:`j`, GEM moves voxels only across the coronal cuts.
 In each cut's corner, the b-vector is projected onto the cut.
-It turns with the head during the realignment, as the b-vectors the command line
-writes do.
+It turns with the data during the realignment.
 GEM's field is drawn zero at the centre of the field of view, where GEM fits it, and
 the shift it makes there counts as head motion.
 Either way, the last frame is the volume the command line writes.
