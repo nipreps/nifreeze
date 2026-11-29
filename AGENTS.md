@@ -109,10 +109,9 @@ tox -e spellcheck
 ### Documentation
 ```bash
 python tools/fetch_gallery.py  # gallery pages (needs `gh auth`); placeholders otherwise
-for name in phantom sherbrooke; do  # the GEM page's animations (21 and 28 MB)
-  curl -fsSL -o docs/_static/gem/corrections-${name}.svg \
-    https://gin.g-node.org/nipreps-data/tests-nifreeze/raw/master/docs/corrections-${name}.svg
-done
+# the GEM page's animation (21 MB), kept on GIN
+curl -fsSL -o docs/_static/gem/corrections-phantom.svg \
+  https://gin.g-node.org/nipreps-data/tests-nifreeze/raw/master/docs/corrections-phantom.svg
 make -C docs/ html
 ```
 

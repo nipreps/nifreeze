@@ -173,8 +173,8 @@ for head motion alone.
 
     taskset -c 0-5 python tools/gem_sherbrooke.py --work <work> --out docs/_static/gem
 
-The animations below play how the default run corrects each volume, on three axial,
-three coronal and three sagittal cuts.
+The animation below plays how the default run corrects each volume of a phantom, on
+three axial, three coronal and three sagittal cuts.
 Each volume goes through five steps:
 
 1. the volume as found (*original*);
@@ -191,8 +191,8 @@ after it.
 The third step's frame is the volume read through the field alone, and the last one is
 the volume read once through both, as the command line writes it.
 
-On the phantom (:doc:`/edd/phantoms`), the copy with the largest head motion and eddy
-currents shows both corrections at work, against a known truth.
+The phantom (:doc:`/edd/phantoms`) is the copy with the largest head motion and eddy
+currents, so it shows both corrections at work, against a known truth.
 Under the Sherbrooke protocol, every diffusion-weighted volume of this copy is turned
 by 4° and shifted by 4 mm, and its eddy currents move some voxel of the brain by 8
 voxels (16 mm) along phase encoding (:math:`j-`).
@@ -206,6 +206,27 @@ The default run took 15 min on six CPUs.
      <p><a href="https://gin.g-node.org/nipreps-data/tests-nifreeze/raw/master/docs/corrections-phantom.svg">
      The animation</a> (21 MB) is downloaded when the documentation is built.</p>
    </object>
+
+The dashed line outlines the brain mask at the reference position.
+The solid line is the mask moved by head motion and the eddy currents: it should fit the
+original volume, and it travels with the data into the reference.
+The eddy currents' arrows are drawn 2.5 times longer than the voxels move, as the
+legend gives, and head motion's as long as the voxels move.
+The data travel at true scale.
+A displacement across the cut is drawn as a circle of that size: ⊙ toward you, ⊗ away.
+With phase encoding along :math:`j`, GEM moves voxels only across the coronal cuts.
+In each cut's corner, the b-vector is projected onto the cut.
+It turns with the head during the realignment, as the b-vectors the command line
+writes do.
+GEM's field is drawn zero at the centre of the field of view, where GEM fits it, and
+the shift it makes there counts as head motion.
+Either way, the last frame is the volume the command line writes.
+Between the frames of each step, which are exact, the data move along the cut as the
+step moves it, while the part of the motion across the cut dissolves.
+Every volume plays in turn.
+The buttons below the animation, or the keys, change the speed (``-`` and ``+``),
+pause (space), go to the previous or next volume (arrow keys), and the bar jumps to any
+volume.
 
 In the median volume, the estimated head motion moves the brain by 4.63 mm (the median
 over the brain), against a true 4.77 mm.
@@ -222,39 +243,6 @@ reference.
 
     taskset -c 0-5 python tools/gem_phantom.py --dataset <phantoms> --work <work> \
         --out docs/_static/gem
-
-On DIPY's Sherbrooke data, both corrections are far smaller:
-
-.. raw:: html
-
-   <object data="../_static/gem/corrections-sherbrooke.svg" type="image/svg+xml"
-           style="width: 100%; aspect-ratio: 592 / 492">
-     <p><a href="https://gin.g-node.org/nipreps-data/tests-nifreeze/raw/master/docs/corrections-sherbrooke.svg">
-     The animation</a> (28 MB) is downloaded when the documentation is built.</p>
-   </object>
-
-The dashed line outlines the brain mask at the reference position.
-The solid line is the mask moved by head motion and the eddy currents: it should fit the
-original volume, and it travels with the data into the reference.
-Arrows are drawn longer than the voxels move, by the factors in each legend.
-On the phantom, they are 2.5 times longer than the eddy currents move the voxels, and as
-long as head motion does.
-On the Sherbrooke data, they are 30 and 10 times longer.
-The data travel at true scale.
-A displacement across the cut is drawn as a circle of that size: ⊙ toward you, ⊗ away.
-With phase encoding along :math:`j`, GEM moves voxels only across the coronal cuts.
-In each cut's corner, the b-vector is projected onto the cut.
-It turns with the head during the realignment, as the b-vectors the command line
-writes do.
-GEM's field is drawn zero at the centre of the field of view, where GEM fits it, and
-the shift it makes there counts as head motion.
-Either way, the last frame is the volume the command line writes.
-Between the frames of each step, which are exact, the data move along the cut as the
-step moves it, while the part of the motion across the cut dissolves.
-Every volume plays in turn.
-The buttons below the animation, or the keys, change the speed (``-`` and ``+``),
-pause (space), go to the previous or next volume (arrow keys), and the bar jumps to any
-volume.
 
 The animation is drawn from the default run's ``--write-hdf5`` output:
 
