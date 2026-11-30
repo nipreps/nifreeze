@@ -328,19 +328,20 @@ def test_main_runs_pet_model_with_timing_file(monkeypatch, tmp_path):
     monkeypatch.setattr(run, "ants_version", lambda: None)
     monkeypatch.setattr(PET, "to_nifti", lambda self, *args, **kwargs: None)
 
-    run.main(
-        [
-            str(pet_nii),
-            "--timing-file",
-            str(timing_json),
-            "--models",
-            "pet",
-            "--backend",
-            "ants",
-            "--output-dir",
-            str(tmp_path),
-        ]
-    )
+    with pytest.warns(UserWarning, match="No mask provided"):
+        run.main(
+            [
+                str(pet_nii),
+                "--timing-file",
+                str(timing_json),
+                "--models",
+                "pet",
+                "--backend",
+                "ants",
+                "--output-dir",
+                str(tmp_path),
+            ]
+        )
 
     assert isinstance(seen["dataset"], PET)
     assert isinstance(seen["model"], BSplinePETModel)
