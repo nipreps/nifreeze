@@ -32,7 +32,7 @@ runs:
 
     - name: Restore the dataset
       id: restore
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.locate.outputs.path }}
         # What the dataset depends on: the generator and its environment, the protocol,
@@ -41,7 +41,7 @@ runs:
 
     - name: Install uv
       if: steps.restore.outputs.cache-hit != 'true'
-      uses: astral-sh/setup-uv@v7
+      uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       with:
         enable-cache: true
         # TRXScan is built from its pinned commit; uv's cache keeps the build
@@ -56,7 +56,7 @@ runs:
 
     - name: Save the dataset
       if: steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@v6
       with:
         path: ${{ steps.locate.outputs.path }}
         key: ${{ steps.restore.outputs.cache-primary-key }}

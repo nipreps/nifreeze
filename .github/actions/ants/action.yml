@@ -40,7 +40,7 @@ runs:
 
     - name: Restore the environment
       id: restore
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.locate.outputs.prefix }}
         key: ${{ steps.locate.outputs.key }}
@@ -60,7 +60,7 @@ runs:
     # Saved now, not when the job ends, so that failing tests still leave the cache
     - name: Save the environment
       if: steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@v6
       with:
         path: ${{ steps.locate.outputs.prefix }}
         key: ${{ steps.locate.outputs.key }}

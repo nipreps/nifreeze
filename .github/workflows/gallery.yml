@@ -48,8 +48,8 @@ jobs:
       matrix: ${{ steps.gen.outputs.matrix }}
       datasets: ${{ steps.gen.outputs.datasets }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -80,8 +80,8 @@ jobs:
       matrix:
         dataset: ${{ fromJSON(needs.setup.outputs.datasets) }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -95,7 +95,7 @@ jobs:
           git config --global user.email "nipreps@gmail.com"
           git config --global user.name "nipreps-bot"
       - name: Cache the cropped dataset (cross-run)
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           # The sidecar must travel with the .h5: without it the fit jobs would
           # fall back to resolving provenance from the (absent) datalad clone.
@@ -131,8 +131,8 @@ jobs:
       matrix:
         cell: ${{ fromJSON(needs.setup.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -187,8 +187,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -254,7 +254,7 @@ jobs:
           retention-days: 30
       - name: Upload coverage to Codecov
         if: hashFiles('coverage-gallery.xml') != ''
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           files: coverage-gallery.xml
           flags: gallery
