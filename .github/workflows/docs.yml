@@ -47,16 +47,16 @@ jobs:
 
     steps:
     # The version needs the commits and tags, not their files (#680)
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
         filter: blob:none
 
-    - uses: actions/setup-python@v6
+    - uses: actions/setup-python@v7
       with:
         python-version: '3.13'
 
-    - uses: astral-sh/setup-uv@v7
+    - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
 
     - name: Install dependencies
       run: |
@@ -67,7 +67,7 @@ jobs:
     # CITATION.cff or its script
     - name: Restore the citation
       id: citation
-      uses: actions/cache@v5
+      uses: actions/cache@v6
       with:
         path: |
           docs/_static/citation.bib
@@ -158,9 +158,9 @@ jobs:
 
     steps:
     # The deploy script and the version menu; gh-pages goes into a worktree of this clone
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
 
-    - uses: actions/setup-python@v6
+    - uses: actions/setup-python@v7
       with:
         python-version: '3.13'
 

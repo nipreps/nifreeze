@@ -74,7 +74,7 @@ jobs:
           # A path or a dataset added to the lists makes a new cache
           echo KEY=data-v3-${SHA}-$( sha256sum <<< "$TEST_DATA_PATHS $DIPY_DATASETS" | cut -c 1-8 ) >> $GITHUB_OUTPUT
       - name: Check for ${{ steps.test-head.outputs.KEY }}
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         if: steps.test-head.outputs.SHA != ''
         id: test-data
         with:
@@ -82,7 +82,7 @@ jobs:
           key: ${{ steps.test-head.outputs.KEY }}
           lookup-only: true
       - name: Create ${{ steps.test-head.outputs.KEY }}
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         if: steps.test-head.outputs.SHA != '' && steps.test-data.outputs.cache-hit != 'true'
         with:
           path: ${{ env.TEST_DATA_HOME }}
@@ -92,7 +92,7 @@ jobs:
             data-v3-
             data-v2-
       - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         if: steps.test-head.outputs.SHA != '' && steps.test-data.outputs.cache-hit != 'true'
       - name: Install datalad
         if: steps.test-head.outputs.SHA != '' && steps.test-data.outputs.cache-hit != 'true'
@@ -146,19 +146,19 @@ jobs:
           - python-version: '3.13'
             depends: 'min'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - name: Install ANTs
         uses: ./.github/actions/ants
-      - uses: actions/cache/restore@v5
+      - uses: actions/cache/restore@v6
         with:
           path: ${{ env.TEST_DATA_HOME }}
           key: ${{ needs.cache-test-data.outputs.KEY }}
@@ -190,7 +190,7 @@ jobs:
           name: test-output-py${{ matrix.python-version }}-${{ matrix.depends }}
           path: ${{ env.TEST_OUTPUT_DIR }}
           if-no-files-found: warn
-      - uses: codecov/codecov-action@v5
+      - uses: codecov/codecov-action@v7
         if: ${{ always() }}
         with:
           files: cov.xml
@@ -203,11 +203,11 @@ jobs:
       matrix:
         check: ['spellcheck', 'typecheck']
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: 3.13
       - name: Install tox

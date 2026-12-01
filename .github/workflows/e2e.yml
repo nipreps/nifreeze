@@ -75,16 +75,16 @@ jobs:
     env:
       NIFREEZE_E2E_REGISTRATION: ${{ matrix.registration }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Set up Python 3.13
         id: setup-python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - name: Install ANTs
         if: matrix.registration == 'ants'
         uses: ./.github/actions/ants
@@ -98,7 +98,7 @@ jobs:
           echo KEY=phantoms-v1-${PHANTOMS_COMMIT}-$( sha256sum <<< "$PHANTOMS_PATHS" | cut -c 1-8 ) >> $GITHUB_OUTPUT
       - name: Restore the phantom
         id: phantoms
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.NIFREEZE_PHANTOMS }}
           key: ${{ steps.phantoms-key.outputs.KEY }}
@@ -150,7 +150,7 @@ jobs:
           retry datalad get -J4 ${PHANTOMS_PATHS}
       - name: Save the phantom
         if: steps.phantoms.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.NIFREEZE_PHANTOMS }}
           key: ${{ steps.phantoms-key.outputs.KEY }}
