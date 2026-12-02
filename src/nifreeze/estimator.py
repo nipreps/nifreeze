@@ -457,6 +457,13 @@ class Estimator:
                 pbar.update()
 
         fit.fit(getattr(dataset, "gradients", None))
+        for part in fit.stops:
+            for number, stop in enumerate(part, start=1):
+                print(
+                    f"GEM stage {number}: {stop.outcome} after {stop.iterations} iterations "
+                    f"({stop.evaluations} evaluations, {stop.seconds:.0f} s), derivative "
+                    f"{stop.gradient:.2g} per volume."
+                )
         for index, (head_motion, field) in fit.mappings().items():
             dataset.set_estimates(index, motion=head_motion, **{self._estimates: field})
             if view is not None:
