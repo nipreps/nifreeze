@@ -503,7 +503,7 @@ class _Problem:
     fields' zero point :math:`z`. ``evaluators`` give, for one volume's matrix and
     translation, the metric's value and its derivative with respect to both.
 
-    This is the prediction GEM: the metric reads each volume at points of the reference
+    This is the *prediction GEM*: the metric reads each volume at points of the reference
     space, so the field is estimated in the reference space's coordinates, yet
     :math:`W_v` applies it in the acquired space's coordinates, after the head motion.
     The two spaces share the dataset's grid, which this form relies on. It is a
