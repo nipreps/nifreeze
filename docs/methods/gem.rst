@@ -115,9 +115,8 @@ acquired space (i.e., the moved and eddy-distorted volume from the scanner).
 In an implementation oversight that nonetheless performed well,
 the prediction GEM applies each estimated field in the acquired space's
 coordinates, after the volume's head motion.
-It is a simplification that seems to work well: it was not reached by deriving the
-equations and accepting a trade-off.
-Nonetheless, as it is estimated in the reference space, the field 
+It was not reached by deriving the equations and accepting a trade-off.
+Nonetheless, as it is estimated in the reference space, the field
 analytically applies first, before the head motion
 (`#787 <https://github.com/nipreps/nifreeze/issues/787>`__).
 

@@ -505,10 +505,8 @@ class _Problem:
 
     This is the *prediction GEM*: the metric reads each volume at points of the reference
     space, so the field is estimated in the reference space's coordinates, yet
-    :math:`W_v` applies it in the acquired space's coordinates, after the head motion.
-    The two spaces share the dataset's grid, which this form relies on. It is a
-    simplification that seems to work well: it was not reached by deriving the equations
-    and accepting a trade-off (nipreps/nifreeze#787).
+    :math:`W_v` applies it in the acquired space's coordinates, after the head motion:
+    an implementation oversight that nonetheless performed well (nipreps/nifreeze#787).
     """
 
     def __init__(
@@ -700,13 +698,14 @@ class GEM:
     not count.
 
     This implementation is the *prediction GEM*: it estimates the fields in the
-    reference space, where the targets and the points are (the *acquired GEM*,
-    nipreps/nifreeze#776, estimates them in the acquired space). It applies each
-    volume's field in the acquired space's coordinates, after its head motion. The images
-    share the dataset's grid, which this form relies on. It is a simplification that
-    seems to work well: it was not reached by deriving the equations and accepting a
-    trade-off. Estimated in the reference space, a field applies first, before the head
-    motion (nipreps/nifreeze#787).
+    reference (*prediction*) space. The alternative under study, the *acquired GEM*
+    (nipreps/nifreeze#776), estimates them in the acquired space (the moved and
+    eddy-distorted volume from the scanner). In an implementation oversight that
+    nonetheless performed well, the prediction GEM applies each estimated field in the
+    acquired space's coordinates, after the volume's head motion; it was not reached by
+    deriving the equations and accepting a trade-off. As it is estimated in the
+    reference space, the field analytically applies first, before the head motion
+    (nipreps/nifreeze#787).
 
     Parameters
     ----------
