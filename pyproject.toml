@@ -245,7 +245,7 @@ known-first-party=["nifreeze"]
 [tool.pytest.ini_options]
 pythonpath = "src/ test/ docs/sphinxext/"
 norecursedirs = [".*", "_*"]
-addopts = "-v --doctest-modules -m 'not e2e'"
+addopts = "-v -rsxX --doctest-modules -m 'not e2e'"
 doctest_optionflags = "ALLOW_UNICODE NORMALIZE_WHITESPACE ELLIPSIS"
 env = "PYTHONHASHSEED=0"
 markers = [
