@@ -107,9 +107,13 @@ L-BFGS-B estimates the model's parameters.
 The images are prepared as for ITK's registration of each volume on its own: clipped to
 the volume's intensity window, winsorized and histogram-matched as the settings ask.
 
-GEM estimates the fields in the reference space, where each volume's target and the
-cost's points are, but it applies each field in the acquired space's coordinates, after
-the volume's head motion.
+This implementation is the *prediction GEM*: it estimates the fields in the reference
+space, where each volume's target and the cost's points are.
+The alternative under study, the *acquired GEM*
+(`#776 <https://github.com/nipreps/nifreeze/issues/776>`__), estimates them in the
+acquired space, where each volume was acquired.
+The prediction GEM applies each field in the acquired space's coordinates, after the
+volume's head motion.
 The images share the dataset's grid, which this form relies on.
 It is a simplification that seems to work well: it was not reached by deriving the
 equations and accepting a trade-off.

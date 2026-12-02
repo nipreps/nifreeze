@@ -503,12 +503,12 @@ class _Problem:
     fields' zero point :math:`z`. ``evaluators`` give, for one volume's matrix and
     translation, the metric's value and its derivative with respect to both.
 
-    The metric reads each volume at points of the reference space, so the field is
-    estimated in the reference space's coordinates, yet :math:`W_v` applies it in the
-    acquired space's coordinates, after the head motion. The two spaces share the
-    dataset's grid, which this form relies on. It is a simplification that seems to work
-    well: it was not reached by deriving the equations and accepting a trade-off
-    (nipreps/nifreeze#787).
+    This is the prediction GEM: the metric reads each volume at points of the reference
+    space, so the field is estimated in the reference space's coordinates, yet
+    :math:`W_v` applies it in the acquired space's coordinates, after the head motion.
+    The two spaces share the dataset's grid, which this form relies on. It is a
+    simplification that seems to work well: it was not reached by deriving the equations
+    and accepting a trade-off (nipreps/nifreeze#787).
     """
 
     def __init__(
@@ -699,12 +699,14 @@ class GEM:
     frame, and kept within the mask's box and ``margin``; a point mapped beyond it does
     not count.
 
-    GEM estimates the fields in the reference space, where the targets and the points
-    are, but applies each volume's field in the acquired space's coordinates, after its
-    head motion. The images share the dataset's grid, which this form relies on. It is a
-    simplification that seems to work well: it was not reached by deriving the equations
-    and accepting a trade-off. Estimated in the reference space, a field applies first,
-    before the head motion (nipreps/nifreeze#787).
+    This implementation is the *prediction GEM*: it estimates the fields in the
+    reference space, where the targets and the points are (the *acquired GEM*,
+    nipreps/nifreeze#776, estimates them in the acquired space). It applies each
+    volume's field in the acquired space's coordinates, after its head motion. The images
+    share the dataset's grid, which this form relies on. It is a simplification that
+    seems to work well: it was not reached by deriving the equations and accepting a
+    trade-off. Estimated in the reference space, a field applies first, before the head
+    motion (nipreps/nifreeze#787).
 
     Parameters
     ----------
