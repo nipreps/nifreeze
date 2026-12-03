@@ -104,6 +104,12 @@ volume and its target, run in the stages of the ``itk`` section of
 :data:`~nifreeze.registration.base.AFFINE`.
 ITK's metric evaluates each volume's similarity and its derivative, and scipy's
 L-BFGS-B estimates the model's parameters.
+Each stage runs until it converges, when no component of the cost's derivative exceeds
+the tolerance (``tolerance``, per volume), or until it stalls, when no lower cost is
+found along the derivative; not for a set number of iterations.
+A stage that reaches ``max_iterations`` is capped, with a warning, and the estimator
+prints how each stage ended
+(`#789 <https://github.com/nipreps/nifreeze/issues/789>`__).
 The images are prepared as for ITK's registration of each volume on its own: clipped to
 the volume's intensity window, winsorized and histogram-matched as the settings ask.
 

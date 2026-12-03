@@ -426,6 +426,25 @@ def test_one_model_recovers_the_field_from_images(exponent, phase_encoding):
     assert fit.zero_point is not None and np.allclose(fit.zero_point, ZERO)
     assert len(fit.evaluations) == 1 and len(fit.evaluations[0]) == 2
     assert min(fit.evaluations[0]) > 0 and len(fit.messages[0]) == 2
+    # Each stage ends on its derivative, not on scipy's relative-reduction test
+    assert all(stop.outcome in ("converged", "stalled") for stop in fit.stops[0])
+    assert all(stop.iterations > 0 and stop.seconds > 0 for stop in fit.stops[0])
+
+
+@SKIP_ELASTIX
+def test_a_stage_that_reaches_its_cap_stops_with_a_warning():
+    """A stage that reaches its cap ends capped, and says so."""
+    sim = _images()
+    fit = _fitted(sim, zero_point=ZERO, max_iterations=1)
+
+    with pytest.warns(UserWarning, match="reached its cap of 1 iterations") as caught:
+        fit.fit(sim.table)
+
+    capped = [w for w in caught if "reached its cap" in str(w.message)]
+    assert len(capped) == 2  # one for each stage
+    for stop in fit.stops[0]:
+        assert stop.outcome == "capped" and stop.iterations == 1
+        assert stop.gradient > fit.tolerance
 
 
 @SKIP_ELASTIX
@@ -441,6 +460,8 @@ def test_a_matrix_for_each_segment_recovers_each_shells_field():
         assert np.abs(part.matrix - truth.matrix).max() < 0.05 * np.abs(truth.matrix).max()
     assert _mapping_errors(fit, sim).max() < 0.05
     assert len(fit.evaluations) == len(SHELLS)
+    # The held exponent does not keep a stage from ending on its derivative
+    assert all(stop.outcome != "capped" for part in fit.stops for stop in part)
 
 
 @SKIP_ELASTIX

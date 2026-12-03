@@ -71,6 +71,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from os import PathLike
+from time import perf_counter
 from typing import Any
 from warnings import warn
 
@@ -94,6 +95,20 @@ DEFAULT_EXPONENT = 0.5
 """The exponent of a field that follows the gradient's strength at a fixed timing."""
 EXPONENT_BOUNDS = (0.0, 2.0)
 """The range the exponent is estimated in."""
+GRADIENT_TOLERANCE = 1e-6
+"""How large, per volume, the cost's projected derivative may be at a converged stage, in
+the units of the parameters (:math:`C` times the mask's radius, then the exponent)."""
+MAX_ITERATIONS = 100
+"""How many iterations a stage may run before it is capped, with a warning."""
+STAGE_OUTCOMES = ("converged", "stalled", "capped")
+"""How a stage can end: its derivative within the tolerance; no lower cost found along
+the derivative (its line search failed, or a step lowered nothing); or the cap reached."""
+CAPPED_WARN_MSG = (
+    "GEM's stage {stage} reached its cap of {cap} iterations ({evaluations} evaluations, "
+    "{seconds:.0f} s) with a derivative of {gradient:.2g} per volume (tolerance "
+    "{tolerance:.2g}): {message}"
+)
+"""A stage capped before it converged or stalled warning message."""
 TABLE_ERROR_MSG = "The gradient table must be (N, 4): a b-vector, then the b-value."
 """Malformed gradient table error message."""
 BVALUE_ERROR_MSG = "Every b-value must be positive: the field of a b=0 volume is not modelled."
@@ -668,6 +683,24 @@ class _Metric:
         return self.metric.GetCurrentValue(), gradient[:9].reshape(3, 3), gradient[9:]
 
 
+@attrs.frozen
+class StageStop:
+    """How one stage of :meth:`GEM.fit` stopped."""
+
+    iterations: int
+    """L-BFGS-B's iterations."""
+    evaluations: int
+    """How many times the cost was evaluated."""
+    seconds: float
+    """How long the stage ran."""
+    gradient: float
+    """The largest component of the cost's projected derivative at the stop, per volume."""
+    outcome: str
+    """How the stage ended: one of :data:`STAGE_OUTCOMES`."""
+    message: str
+    """L-BFGS-B's account of the stop."""
+
+
 class GEM:
     """
     The global eddy model (GEM): the eddy-current field of every volume, from their
@@ -688,8 +721,12 @@ class GEM:
     sample, run in the stages of the settings (the ``itk`` section of
     :data:`~nifreeze.registration.base.AFFINE` by default), and minimized by
     L-BFGS-B. A stage takes its metric, histogram bins, sampling, smoothing (in
-    voxels), shrink factor and iterations from the settings; their step settings
-    (``learning_rate`` and the like) belong to ITK's optimizer and do not apply. Both
+    voxels) and shrink factor from the settings; their iterations and step settings
+    (``learning_rate`` and the like) belong to ITK's optimizer and do not apply. Each
+    stage runs until it converges, when no component of the cost's projected derivative
+    exceeds ``tolerance`` per volume, or until it stalls, when no lower cost is found
+    along the derivative; one that reaches ``max_iterations`` is capped, with a warning.
+    :attr:`stops` keeps how each stage ended (see :data:`STAGE_OUTCOMES`). Both
     images of a stage are smoothed and then shrunk, and its points, drawn once, are the
     same for every volume. The images are prepared as
     :class:`~nifreeze.registration.itk_backend.ITK` prepares them (clipped to the
@@ -740,6 +777,12 @@ class GEM:
         ``"none"`` of the images to the sample's intensity window.
     margin : :obj:`float`, optional
         How far (mm) beyond the mask's box each volume's images are kept.
+    tolerance : :obj:`float`, optional
+        How large, per volume, the cost's projected derivative may be at a converged
+        stage (see :data:`GRADIENT_TOLERANCE`).
+    max_iterations : :obj:`int`, optional
+        How many iterations a stage may run; one that reaches them is capped, with a
+        warning (evaluations are capped at ten times as many).
 
     """
 
@@ -757,6 +800,8 @@ class GEM:
         num_threads: int | None = None,
         clip: str | bool | None = "both",
         margin: float = 15.0,
+        tolerance: float = GRADIENT_TOLERANCE,
+        max_iterations: int = MAX_ITERATIONS,
     ) -> None:
         if edges is not None and b_ref is not None:
             raise ValueError(EDGES_B_REF_ERROR_MSG)
@@ -775,13 +820,12 @@ class GEM:
         clip = str(clip).lower()
         self.clip = {"true": "both", "false": "none"}.get(clip, clip)
         self.margin = float(margin)
+        self.tolerance = float(tolerance)
+        self.max_iterations = int(max_iterations)
         self.tensor: EddyTensor | SegmentedEddyTensor | None = None
         """The estimated tensor, once fitted."""
-        self.evaluations: list[list[int]] = []
-        """How many times each stage evaluated the cost, for each segment (one list
-        without ``edges``)."""
-        self.messages: list[list[str]] = []
-        """How each stage's minimization stopped, for each segment."""
+        self.stops: list[list[StageStop]] = []
+        """How each stage stopped, for each segment (one list without ``edges``)."""
         self._grid: tuple[np.ndarray, np.ndarray, tuple[slice, ...]] | None = None
         self._fixed: dict[int, np.ndarray] = {}
         self._moving: dict[int, np.ndarray] = {}
@@ -793,6 +837,16 @@ class GEM:
     def indices(self) -> list[int]:
         """The volumes added, in order."""
         return sorted(self._fixed)
+
+    @property
+    def evaluations(self) -> list[list[int]]:
+        """How many times each stage evaluated the cost, for each segment (see :attr:`stops`)."""
+        return [[stop.evaluations for stop in part] for part in self.stops]
+
+    @property
+    def messages(self) -> list[list[str]]:
+        """How each stage's minimization stopped, for each segment (see :attr:`stops`)."""
+        return [[stop.message for stop in part] for part in self.stops]
 
     def add(
         self,
@@ -975,29 +1029,68 @@ class GEM:
             b_ref = geometric_mean(table[:, 3])
             held = DEFAULT_EXPONENT if self.exponent is None else self.exponent
         bounds = [(None, None)] * 9 + [EXPONENT_BOUNDS if held is None else (held, held)]
+        low = np.array([-np.inf if lower is None else lower for lower, _ in bounds])
+        high = np.array([np.inf if upper is None else upper for _, upper in bounds])
+        # The cost sums the volumes' metrics, so its derivative grows with their number
+        tolerance = self.tolerance * len(indices)
 
-        evaluations: list[int] = []
-        messages: list[str] = []
+        stops: list[StageStop] = []
         problem, theta = None, None
-        for number, stage in enumerate(self.settings["stages"]):
+        for number in range(len(self.settings["stages"])):
             problem = self._problem(indices, table, b_ref, zero, number)
             if theta is None:
                 theta = problem.pack(np.zeros((3, 3)), DEFAULT_EXPONENT if held is None else held)
+            began = perf_counter()
+            # The relative-reduction test is off: a step in a weakly determined parameter
+            # (the exponent) lowers the summed cost by less than scipy's default threshold,
+            # long before the stage converges (#789). With it off, a stage ends when its
+            # derivative is within the tolerance, when no lower cost is found along the
+            # derivative, or at the cap.
             result = minimize(
                 problem.cost,
                 theta,
                 jac=True,
                 method="L-BFGS-B",
                 bounds=bounds,
-                options={"maxiter": int(stage["iterations"])},
+                options={
+                    "maxiter": self.max_iterations,
+                    "maxfun": 10 * self.max_iterations,
+                    "ftol": 0.0,
+                    "gtol": tolerance,
+                },
             )
             theta = result.x
-            evaluations.append(int(result.nfev))
-            messages.append(str(result.message))
+            derivative = np.asarray(result.jac, dtype=float)
+            # L-BFGS-B's own measure: the step to the bounds along the derivative
+            projected = np.abs(np.clip(theta - derivative, low, high) - theta).max()
+            if projected <= tolerance:
+                outcome = "converged"
+            elif result.status == 1:  # scipy: the iterations or evaluations ran out
+                outcome = "capped"
+            else:
+                outcome = "stalled"
+            stop = StageStop(
+                iterations=int(result.nit),
+                evaluations=int(result.nfev),
+                seconds=perf_counter() - began,
+                gradient=float(projected) / len(indices),
+                outcome=outcome,
+                message=str(result.message),
+            )
+            if outcome == "capped":
+                warn(
+                    CAPPED_WARN_MSG.format(
+                        stage=number + 1,
+                        cap=self.max_iterations,
+                        tolerance=self.tolerance,
+                        **attrs.asdict(stop),
+                    ),
+                    stacklevel=3,
+                )
+            stops.append(stop)
             problem.evaluators = []  # release the stage's images and metrics
         assert problem is not None and theta is not None
-        self.evaluations.append(evaluations)
-        self.messages.append(messages)
+        self.stops.append(stops)
         matrix, exponent = problem.unpack(theta)
         return EddyTensor(matrix, exponent, b_ref), problem.mappings(theta)
 
@@ -1062,7 +1155,7 @@ class GEM:
             undone = np.linalg.inv(_zero_at(field, np.asarray(world, dtype=float)))
             self._motion[index] = undone @ field @ self._motion[index]
 
-        self.evaluations, self.messages = [], []
+        self.stops = []
         parts: list[EddyTensor] = []
         mappings: dict[int, tuple[np.ndarray, np.ndarray]] = {}
 
