@@ -1060,8 +1060,9 @@ class GEM:
                 },
             )
             theta = result.x
+            derivative = np.asarray(result.jac, dtype=float)
             # L-BFGS-B's own measure: the step to the bounds along the derivative
-            projected = np.abs(np.clip(theta - result.jac, low, high) - theta).max()
+            projected = np.abs(np.clip(theta - derivative, low, high) - theta).max()
             if projected <= tolerance:
                 outcome = "converged"
             elif result.status == 1:  # scipy: the iterations or evaluations ran out
