@@ -54,9 +54,12 @@ the head motion it is given.
 
 Estimating the model is one registration of all the volumes at once, with one set of
 parameters, in which each volume moves by its own field. ITK's transforms map a point
-without knowing which volume it belongs to, so :class:`GEM` has ITK's metric
-evaluate each volume's similarity and its derivative, and scipy estimates the
-parameters.
+without knowing which volume it belongs to, so :class:`GEM` evaluates each volume's
+similarity and its derivative itself (:class:`~nifreeze.registration.metrics.ImageMetrics`),
+and scipy estimates the parameters. The similarity's value is ITK's, Mattes mutual
+information or correlation; its derivative is the value's own, whereas ITK's takes the
+moving image's slope by central differences, which misleads the fit near the minimum
+(nipreps/nifreeze#790).
 
 FSL eddy's second-level model (``--slm linear``) is the antecedent: it replaces each
 volume's estimated field coefficients by their least-squares fit on
@@ -69,7 +72,10 @@ b-values may have its own tensor.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import Executor, ThreadPoolExecutor
+from contextlib import nullcontext
 from os import PathLike
 from time import perf_counter
 from typing import Any
@@ -89,7 +95,11 @@ from nifreeze.registration.itk_backend import (
     _voxel_image,
     get_settings,
 )
+from nifreeze.registration.metrics import ImageMetrics, NoRangeError
 from nifreeze.registration.utils import phase_encoding_vector, split_phase_encoding
+
+# Every volume's metric: their values and derivatives, from their matrices and translations
+_Evaluate = Callable[[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray, np.ndarray]]
 
 DEFAULT_EXPONENT = 0.5
 """The exponent of a field that follows the gradient's strength at a fixed timing."""
@@ -161,6 +171,11 @@ NOT_FITTED_ERROR_MSG = "The tensor is not fitted yet: call fit() first."
 """Mappings before the fit error message."""
 TABLE_LENGTH_ERROR_MSG = "The gradient table has {rows} rows, but volume {index} was added."
 """A gradient table without a row for every volume error message."""
+NO_RANGE_ERROR_MSG = (
+    "Volume {index}'s {image} has one intensity in stage {stage}, at its points, so Mattes "
+    "mutual information has no bins."
+)
+"""A stage image without an intensity range error message."""
 
 
 def _table(gradients: Any) -> np.ndarray:
@@ -515,8 +530,9 @@ class _Problem:
     of the images (see :func:`~nifreeze.registration.itk_backend._frame`), where phase
     encoding runs along the data axis ``axis``: :math:`W_v = E_v M_v`, with
     :math:`E_v(y) = y - e\, r_v^T (y - z)`, the voxel-frame slopes :math:`r_v` and the
-    fields' zero point :math:`z`. ``evaluators`` give, for one volume's matrix and
-    translation, the metric's value and its derivative with respect to both.
+    fields' zero point :math:`z`. ``evaluate`` gives, for every volume's matrix and
+    translation, the metric's values and their derivatives with respect to both (see
+    :class:`~nifreeze.registration.metrics.ImageMetrics`).
 
     This is the *prediction GEM*: the metric reads each volume at points of the reference
     space, so the field is estimated in the reference space's coordinates, yet
@@ -534,7 +550,7 @@ class _Problem:
         axis: int,
         sign: float,
         rotation: np.ndarray,
-        evaluators: Sequence[Callable[[np.ndarray, np.ndarray], tuple]],
+        evaluate: _Evaluate | None = None,
     ) -> None:
         self.bvecs = table[:, :3]
         self.log_b = np.log(table[:, 3] / b_ref)
@@ -544,7 +560,7 @@ class _Problem:
         self.axis = axis
         self.sign = sign
         self.rotation = rotation
-        self.evaluators = evaluators
+        self.evaluate = evaluate
 
     def unpack(self, theta: np.ndarray) -> tuple[np.ndarray, float]:
         """The matrix :math:`C` and the exponent."""
@@ -580,12 +596,10 @@ class _Problem:
 
     def cost(self, theta: np.ndarray) -> tuple[float, np.ndarray]:
         """The summed metric and its derivative with respect to the parameters."""
+        assert self.evaluate is not None
         matrix, scales, _ = self._rows(theta)
         linear, offset = self.matrices(theta)
-        each = [evaluate(linear[v], offset[v]) for v, evaluate in enumerate(self.evaluators)]
-        values = [value for value, _, _ in each]
-        by_linear = np.stack([gradient for _, gradient, _ in each])
-        by_offset = np.stack([gradient for _, _, gradient in each])
+        values, by_linear, by_offset = self.evaluate(linear, offset)
         rotations, translations = self.motions[:, :3, :3], self.motions[:, :3, 3]
         by_rows = -np.einsum("nkj,nj->nk", rotations, by_linear[:, self.axis]) - by_offset[
             :, self.axis, np.newaxis
@@ -629,58 +643,23 @@ def _stage_image(image: Any, sigma: float, shrink: int) -> Any:
     return image
 
 
-class _Metric:
+def _stage_array(
+    values: np.ndarray, spacing: np.ndarray, origin: np.ndarray, sigma: float, shrink: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    One volume's ITK metric, as a function of its mapping's matrix and translation.
-
-    It holds the volume's arrays, which its stage images may only view.
+    An array in ITK's order as a stage sets it (see :func:`_stage_image`), with its spacing
+    and origin: the array itself when the stage neither smooths nor shrinks.
     """
+    if sigma <= 0 and shrink <= 1:
+        return values, spacing, origin
+    import itk
 
-    def __init__(
-        self,
-        stage: Mapping[str, Any],
-        arrays: tuple[np.ndarray, np.ndarray],
-        spacing: np.ndarray,
-        origin: np.ndarray,
-        points: Any,
-    ) -> None:
-        import itk
-
-        self.arrays = arrays
-        sigma = float(stage.get("smoothing_sigma", 0.0))
-        shrink = int(stage.get("shrink_factor", 1))
-        fixed, moving = (
-            _stage_image(_itk_image(values, spacing, origin), sigma, shrink) for values in arrays
-        )
-        kind = type(fixed)
-        if stage["metric"] == "mattes":
-            metric = itk.MattesMutualInformationImageToImageMetricv4[kind, kind].New()
-            metric.SetNumberOfHistogramBins(int(stage.get("bins", 32)))
-        else:
-            metric = itk.CorrelationImageToImageMetricv4[kind, kind].New()
-        metric.SetFixedImage(fixed)
-        metric.SetMovingImage(moving)
-        # Central differences of the moving image keep the derivative within a few percent
-        # of the metric's own (ITK's default gradient filter makes it about 1.6 times larger)
-        metric.SetUseMovingImageGradientFilter(False)
-        self.transform = itk.AffineTransform[itk.D, 3].New()
-        metric.SetMovingTransform(self.transform)
-        metric.SetVirtualDomainFromImage(fixed)
-        metric.SetFixedSampledPointSet(points)
-        metric.SetUseSampledPointSet(True)
-        metric.Initialize()
-        self.metric = metric
-        self.images = (fixed, moving)
-        self.derivative = itk.Array[itk.D](self.transform.GetNumberOfParameters())
-
-    def __call__(self, linear: np.ndarray, offset: np.ndarray) -> tuple:
-        import itk
-
-        self.transform.SetParameters(itk.OptimizerParameters[itk.D](np.r_[linear.ravel(), offset]))
-        self.metric.GetDerivative(self.derivative)
-        # ITK gives the direction of descent: the derivative with its sign reversed
-        gradient = -itk.array_from_vnl_vector(self.derivative)
-        return self.metric.GetCurrentValue(), gradient[:9].reshape(3, 3), gradient[9:]
+    image = _stage_image(_itk_image(values, spacing, origin), sigma, shrink)
+    return (
+        itk.array_from_image(image),
+        np.array(image.GetSpacing(), dtype=float),
+        np.array(image.GetOrigin(), dtype=float),
+    )
 
 
 @attrs.frozen
@@ -717,18 +696,19 @@ class GEM:
     b-values only, and every volume added gets its field from it. Each volume's shift
     along phase encoding is derived from its slopes and the fields' zero point.
 
-    The cost is the sum over volumes of ITK's metric between the target and the
-    sample, run in the stages of the settings (the ``itk`` section of
-    :data:`~nifreeze.registration.base.AFFINE` by default), and minimized by
-    L-BFGS-B. A stage takes its metric, histogram bins, sampling, smoothing (in
-    voxels) and shrink factor from the settings; their iterations and step settings
-    (``learning_rate`` and the like) belong to ITK's optimizer and do not apply. Each
-    stage runs until it converges, when no component of the cost's projected derivative
-    exceeds ``tolerance`` per volume, or until it stalls, when no lower cost is found
-    along the derivative; one that reaches ``max_iterations`` is capped, with a warning.
-    :attr:`stops` keeps how each stage ended (see :data:`STAGE_OUTCOMES`). Both
-    images of a stage are smoothed and then shrunk, and its points, drawn once, are the
-    same for every volume. The images are prepared as
+    The cost is the sum over volumes of a metric between the target and the sample, ITK's
+    Mattes mutual information or correlation with its exact derivative
+    (:class:`~nifreeze.registration.metrics.ImageMetrics`), run in the stages of the
+    settings (the ``itk`` section of :data:`~nifreeze.registration.base.AFFINE` by
+    default), and minimized by L-BFGS-B. A stage takes its metric, histogram bins,
+    sampling, smoothing (in voxels) and shrink factor from the settings; their iterations
+    and step settings (``learning_rate`` and the like) belong to ITK's optimizer and do
+    not apply. Each stage runs until it converges, when no component of the cost's
+    projected derivative exceeds ``tolerance`` per volume, or until it stalls, when no
+    lower cost is found along the derivative; one that reaches ``max_iterations`` is
+    capped, with a warning. :attr:`stops` keeps how each stage ended (see
+    :data:`STAGE_OUTCOMES`). Both images of a stage are smoothed and then shrunk by ITK,
+    and its points, drawn once, are the same for every volume. The images are prepared as
     :class:`~nifreeze.registration.itk_backend.ITK` prepares them (clipped to the
     sample's window, winsorized, histogram-matched as the settings ask), in their voxel
     frame, and kept within the mask's box and ``margin``; a point mapped beyond it does
@@ -771,7 +751,8 @@ class GEM:
     seed : :obj:`int`, optional
         Seed of the points drawn in each stage.
     num_threads : :obj:`int`, optional
-        ITK's threads.
+        The threads that evaluate the metric and run ITK's filters (default: as many as
+        the CPUs this process may run on).
     clip : :obj:`str`, optional
         Clip ``"sample"``, ``"predicted"`` (the target), ``"both"`` (default) or
         ``"none"`` of the images to the sample's intensity window.
@@ -958,24 +939,41 @@ class GEM:
         b_ref: float,
         zero: np.ndarray,
         number: int,
+        executor: Executor | None = None,
     ) -> _Problem:
         """The cost of stage ``number`` over the volumes ``indices``."""
-        import itk
-
         assert self._grid is not None
         affine, _, box = self._grid
         spacing = _frame(affine)[1]
         stage = self.settings["stages"][number]
         origin = np.array([part.start for part in box]) * spacing
+        sigma = float(stage.get("smoothing_sigma", 0.0))
+        shrink = int(stage.get("shrink_factor", 1))
 
-        points = itk.PointSet[itk.F, 3].New()
-        for n, point in enumerate(self._points(stage, number)):
-            points.SetPoint(n, itk.Point[itk.F, 3](point.tolist()))
-        evaluators = [
-            _Metric(stage, (self._fixed[index], self._moving[index]), spacing, origin, points)
-            for index in indices
-        ]
-        return self._model(indices, table, b_ref, zero, evaluators)
+        fixed, moving = (
+            [_stage_array(images[index], spacing, origin, sigma, shrink) for index in indices]
+            for images in (self._fixed, self._moving)
+        )
+        # In single precision, as ITK's point sets hold them, so that the cost stays ITK's:
+        # a point on the edge of a bin of the fixed image would otherwise change bins
+        points = self._points(stage, number).T.astype(np.float32).astype(float)
+        try:
+            metric = ImageMetrics(
+                stage["metric"],
+                [values for values, _, _ in fixed],
+                [values for values, _, _ in moving],
+                spacing=moving[0][1],
+                origin=moving[0][2],
+                points=points,
+                bins=int(stage.get("bins", 32)),
+                executor=executor,
+            )
+        except NoRangeError as error:
+            image = {"fixed": "target", "moving": "sample"}[error.image]
+            raise ValueError(
+                NO_RANGE_ERROR_MSG.format(index=indices[error.pair], image=image, stage=number + 1)
+            ) from error
+        return self._model(indices, table, b_ref, zero, metric)
 
     def _model(
         self,
@@ -983,7 +981,7 @@ class GEM:
         table: np.ndarray,
         b_ref: float,
         zero: np.ndarray,
-        evaluators: Sequence[Callable[[np.ndarray, np.ndarray], tuple]] = (),
+        evaluate: _Evaluate | None = None,
     ) -> _Problem:
         """The model over the volumes ``indices``: their mappings, and a cost if evaluated."""
         assert self._grid is not None and self.phase_encoding is not None
@@ -1003,7 +1001,7 @@ class GEM:
             axis="ijk".index(self.phase_encoding[0]),
             sign=-1.0 if self.phase_encoding.endswith("-") else 1.0,
             rotation=frame[:3, :3],
-            evaluators=evaluators,
+            evaluate=evaluate,
         )
 
     def _table(self, gradients: Any) -> np.ndarray:
@@ -1016,7 +1014,11 @@ class GEM:
         return _table(gradients[self.indices])
 
     def _fit_group(
-        self, indices: Sequence[int], table: np.ndarray, zero: np.ndarray
+        self,
+        indices: Sequence[int],
+        table: np.ndarray,
+        zero: np.ndarray,
+        executor: Executor | None = None,
     ) -> tuple[EddyTensor, np.ndarray]:
         """Fit one model to the volumes ``indices``; its tensor and their voxel mappings."""
         from scipy.optimize import minimize
@@ -1037,7 +1039,7 @@ class GEM:
         stops: list[StageStop] = []
         problem, theta = None, None
         for number in range(len(self.settings["stages"])):
-            problem = self._problem(indices, table, b_ref, zero, number)
+            problem = self._problem(indices, table, b_ref, zero, number, executor)
             if theta is None:
                 theta = problem.pack(np.zeros((3, 3)), DEFAULT_EXPONENT if held is None else held)
             began = perf_counter()
@@ -1088,7 +1090,7 @@ class GEM:
                     stacklevel=3,
                 )
             stops.append(stop)
-            problem.evaluators = []  # release the stage's images and metrics
+            problem.evaluate = None  # release the stage's images
         assert problem is not None and theta is not None
         self.stops.append(stops)
         matrix, exponent = problem.unpack(theta)
@@ -1164,10 +1166,12 @@ class GEM:
                 world_mapping = frame @ mapping @ np.linalg.inv(frame)
                 mappings[index] = split_phase_encoding(world_mapping, u)
 
-        with _threads(self.num_threads):
+        threads = self.num_threads or os.process_cpu_count() or 1
+        pool = ThreadPoolExecutor(threads) if threads > 1 else nullcontext(None)
+        with _threads(self.num_threads), pool as executor:
             for group in groups:
                 chosen = [indices[position] for position in group]
-                part, voxel = self._fit_group(chosen, table[group], zero)
+                part, voxel = self._fit_group(chosen, table[group], zero, executor)
                 parts.append(part)
                 keep(chosen, voxel)
         if self.fit_range is not None:

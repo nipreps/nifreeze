@@ -31,9 +31,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from scipy.optimize import minimize
 from scipy.spatial.transform import Rotation
 from test_registration_conventions import SKIP_ELASTIX, _error, _motion, _move, _volume
 from test_registration_itk import CENTRE, _across, _field, _off_centre
+from test_registration_metrics import _ITKMetrics
 
 from nifreeze.data.dmri import DWI
 from nifreeze.estimator import GEM_ESTIMATES_ERROR_MSG, Estimator
@@ -48,6 +50,7 @@ from nifreeze.registration.gem import (
     GEM,
     MATRIX_ERROR_MSG,
     NO_PHASE_ENCODING_ERROR_MSG,
+    NO_RANGE_ERROR_MSG,
     NOT_FITTED_ERROR_MSG,
     NOTHING_ADDED_ERROR_MSG,
     SLOPES_ERROR_MSG,
@@ -60,6 +63,7 @@ from nifreeze.registration.gem import (
     field_slopes,
 )
 from nifreeze.registration.itk_backend import _frame
+from nifreeze.registration.metrics import ImageMetrics
 from nifreeze.registration.utils import phase_encoding_vector, split_phase_encoding
 
 SHELLS = (1000.0, 2000.0, 3000.0)
@@ -281,16 +285,16 @@ def test_the_centre_of_the_field_of_view_is_the_middle_of_its_extent(linear, sha
 # The cost and its derivative
 
 
-def _quadratic(rng: np.random.Generator) -> Callable:
-    """A smooth stand-in for one volume's metric, with its exact derivative."""
-    linear0, offset0 = rng.normal(size=(3, 3)), rng.normal(size=3)
-    weights = rng.random(12) + 0.5
+def _quadratic(rng: np.random.Generator, count: int) -> Callable:
+    """A smooth stand-in for every volume's metric, with its exact derivative."""
+    linear0, offset0 = rng.normal(size=(count, 3, 3)), rng.normal(size=(count, 3))
+    weights = rng.random((count, 12)) + 0.5
 
     def evaluate(linear, offset):
-        residual = np.r_[(linear - linear0).ravel(), offset - offset0]
-        value = float(np.sum(weights * np.sin(residual) ** 2))
+        residual = np.c_[(linear - linear0).reshape(count, 9), offset - offset0]
+        values = np.sum(weights * np.sin(residual) ** 2, axis=1)
         gradient = weights * np.sin(2 * residual)
-        return value, gradient[:9].reshape(3, 3), gradient[9:]
+        return values, gradient[:, :9].reshape(count, 3, 3), gradient[:, 9:]
 
     return evaluate
 
@@ -320,7 +324,7 @@ def test_the_chain_rule_gives_the_derivative_of_the_cost(sign):
         axis=1,
         sign=sign,
         rotation=Rotation.random(random_state=6).as_matrix(),
-        evaluators=[_quadratic(rng) for _ in table],
+        evaluate=_quadratic(rng, len(table)),
     )
     theta = problem.pack(rng.normal(scale=0.01, size=(3, 3)), 0.7)
 
@@ -335,7 +339,7 @@ def test_the_mappings_are_the_model_in_the_voxel_frame():
     table = _balanced(rng)
     motions = np.stack([_motion(degrees=3.0, shift=rng.normal(size=3)) for _ in table])
     zero = np.array([12.0, 50.0, 20.0])
-    problem = _Problem(table, 1000.0, motions, zero, 25.0, 2, -1.0, np.eye(3), [])
+    problem = _Problem(table, 1000.0, motions, zero, 25.0, 2, -1.0, np.eye(3))
     tensor = _truth(rng, 0.5)
 
     mappings = problem.mappings(problem.pack(tensor.matrix, 0.5))
@@ -426,8 +430,10 @@ def test_one_model_recovers_the_field_from_images(exponent, phase_encoding):
     assert fit.zero_point is not None and np.allclose(fit.zero_point, ZERO)
     assert len(fit.evaluations) == 1 and len(fit.evaluations[0]) == 2
     assert min(fit.evaluations[0]) > 0 and len(fit.messages[0]) == 2
-    # Each stage ends on its derivative, not on scipy's relative-reduction test
+    # Each stage ends on its derivative, not on scipy's relative-reduction test; the last
+    # converges (with ITK's derivative, it stalled on "j-": #790)
     assert all(stop.outcome in ("converged", "stalled") for stop in fit.stops[0])
+    assert fit.stops[0][-1].outcome == "converged"
     assert all(stop.iterations > 0 and stop.seconds > 0 for stop in fit.stops[0])
 
 
@@ -561,20 +567,99 @@ def test_one_b_value_holds_the_exponent_of_the_fit():
     assert isinstance(found, EddyTensor) and found.exponent == DEFAULT_EXPONENT
 
 
+def _cosine_and_ratio(derivative: np.ndarray, expected: np.ndarray) -> tuple[float, float]:
+    norm = np.linalg.norm(expected)
+    return derivative @ expected / (np.linalg.norm(derivative) * norm), np.linalg.norm(
+        derivative
+    ) / norm
+
+
 @SKIP_ELASTIX
-def test_itks_derivative_points_downhill():
-    """ITK's derivative of the summed metric has the sign and size of the cost's slope."""
+@pytest.mark.parametrize("number", [0, 1], ids=["mattes", "correlation"])
+def test_the_derivative_is_the_slope_of_the_cost(number):
     sim = _images()
     fit = _fitted(sim)
-    problem = fit._problem(fit.indices, sim.table, 2000.0, _voxel_zero(sim.affine), 1)
+    problem = fit._problem(fit.indices, sim.table, 2000.0, _voxel_zero(sim.affine), number)
     theta = problem.pack(0.5 * sim.truth.matrix, 0.8)
 
     _, derivative = problem.cost(theta)
-    central = _central(problem.cost, theta, 1e-3)
 
-    cosine = derivative @ central / (np.linalg.norm(derivative) * np.linalg.norm(central))
-    assert cosine > 0.99
-    assert 0.9 < np.linalg.norm(derivative) / np.linalg.norm(central) < 1.1
+    cosine, ratio = _cosine_and_ratio(derivative, _central(problem.cost, theta, 1e-3))
+    assert cosine > 0.999 and abs(ratio - 1) < 0.01
+
+
+@SKIP_ELASTIX
+@pytest.mark.parametrize(
+    "derivative",
+    [
+        "exact",
+        pytest.param(
+            "itk",
+            marks=pytest.mark.xfail(
+                raises=AssertionError,
+                strict=True,
+                reason="ITK's slope of the moving image misleads near the minimum",
+            ),
+        ),
+    ],
+)
+def test_the_derivative_is_the_slope_of_the_cost_near_its_minimum(derivative):
+    """
+    Near the minimum of the Mattes stage, the derivative still has the cost's slope; ITK's,
+    with the moving image's slope by central differences, does not (#790).
+    """
+    sim = _images()
+    fit = _fitted(sim)
+    problem = fit._problem(fit.indices, sim.table, 2000.0, _voxel_zero(sim.affine), 0)
+    exact = problem.evaluate
+    assert isinstance(exact, ImageMetrics) and fit._grid is not None
+    start = problem.pack(sim.truth.rescaled(2000.0).matrix, sim.truth.exponent)
+    found = minimize(
+        problem.cost,
+        start,
+        jac=True,
+        method="L-BFGS-B",
+        options={"ftol": 0.0, "gtol": fit.tolerance * len(fit.indices)},
+    )
+    assert found.success
+    shift = np.random.default_rng(11).normal(size=10)
+    theta = found.x + 0.02 * shift / np.linalg.norm(shift)
+    if derivative == "itk":
+        affine, _, box = fit._grid
+        spacing = _frame(affine)[1]
+        problem.evaluate = _ITKMetrics(
+            fit.settings["stages"][0],
+            [fit._fixed[index] for index in fit.indices],
+            [fit._moving[index] for index in fit.indices],
+            spacing,
+            np.array([part.start for part in box]) * spacing,
+            exact.points,
+        )
+
+    _, gradient = problem.cost(theta)
+
+    cosine, ratio = _cosine_and_ratio(gradient, _central(problem.cost, theta, 1e-4))
+    assert cosine > 0.999 and abs(ratio - 1) < 0.01
+
+
+@SKIP_ELASTIX
+def test_the_cost_does_not_depend_on_the_threads():
+    """The metric's blocks run on threads, and the fit ends where it does on one thread."""
+    sim = _images()
+    found = []
+    for threads in (1, 3):
+        fit = _fitted(sim, zero_point=ZERO)
+        fit.num_threads = threads
+        if threads > 1:  # the correlation stage has blocks for the threads to share
+            problem = fit._problem(fit.indices, sim.table, 2000.0, _voxel_zero(sim.affine), 1)
+            assert isinstance(problem.evaluate, ImageMetrics)
+            assert len(problem.evaluate._blocks) > 1
+        tensor = fit.fit(sim.table)
+        assert isinstance(tensor, EddyTensor)
+        found.append((tensor, fit.evaluations))
+
+    assert np.array_equal(found[0][0].matrix, found[1][0].matrix)
+    assert found[0][0].exponent == found[1][0].exponent and found[0][1] == found[1][1]
 
 
 @SKIP_ELASTIX
@@ -680,6 +765,20 @@ def test_the_fit_validates_its_inputs():
     ranged.add(0, data, data, affine, mask)
     with pytest.raises(ValueError, match=re.escape("in the fit range [4000, 5000)")):
         ranged.fit(table)
+
+
+@SKIP_ELASTIX
+def test_a_stage_image_with_one_intensity_names_its_volume():
+    """Mattes mutual information has no bins for it (ITK's metric gave NaN)."""
+    data, mask = _volume()
+    table = _balanced(np.random.default_rng(10))
+    fit = GEM(phase_encoding="j", clip="none")
+    for index in range(len(table)):
+        fit.add(index, data, np.zeros_like(data) if index == 4 else data, _off_centre(), mask)
+
+    message = NO_RANGE_ERROR_MSG.format(index=4, image="sample", stage=1)
+    with pytest.raises(ValueError, match=re.escape(message)):
+        fit.fit(table)
 
 
 # The eddy-current pass (#750)
