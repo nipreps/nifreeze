@@ -102,8 +102,17 @@ parameters, in which each volume moves by its own field.
 The cost is the sum, over the volumes, of ITK's similarity metric between each
 volume and its target, run in the stages of the ``itk`` section of
 :data:`~nifreeze.registration.base.AFFINE`.
-ITK's metric evaluates each volume's similarity and its derivative, and scipy's
+NiFreeze computes each volume's similarity, Mattes mutual information or correlation, and
+its derivative (:class:`~nifreeze.registration.metrics.ImageMetrics`), and scipy's
 L-BFGS-B estimates the model's parameters.
+The similarity's value is ITK's.
+Its derivative is the value's own, through the slope of the linearly interpolated
+volume, whereas ITK's takes the volume's slope by central differences, half a voxel
+either side of each point: close to the cost's minimum, that slope points the fit away
+from it (`#790 <https://github.com/nipreps/nifreeze/issues/790>`__).
+The volumes are evaluated in blocks spread over ``num_threads`` threads (by default, as
+many as the CPUs the process may run on), which also run ITK's smoothing and shrinking
+of the images.
 Each stage runs until it converges, when no component of the cost's derivative exceeds
 the tolerance (``tolerance``, per volume), or until it stalls, when no lower cost is
 found along the derivative; not for a set number of iterations.
