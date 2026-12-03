@@ -51,6 +51,12 @@ class DummyDMRIModel:
         self._kwargs = kwargs
 
 
+class DummyPETModel:
+    def __init__(self, dataset, **kwargs):
+        self._dataset = dataset
+        self._kwargs = kwargs
+
+
 class DummyDataset:
     pass
 
@@ -305,6 +311,8 @@ def test_factory_avgdwi_variants(monkeypatch, name, setup_random_dwi_data):
         ("dti", DummyDMRIModel),
         ("DTI", DummyDMRIModel),
         ("dki", DummyDMRIModel),
+        ("pet", DummyPETModel),
+        ("PET", DummyPETModel),
     ],
 )
 def test_model_factory_valid_models(monkeypatch, model_name, expected_cls):
@@ -323,18 +331,24 @@ def test_model_factory_valid_models(monkeypatch, model_name, expected_cls):
             return DummyDMRI
         raise ImportError(f"Unexpected import: {name}")
 
+    monkeypatch.setattr(model.pet, "BSplinePETModel", DummyPETModel)
     monkeypatch.setattr("importlib.import_module", dummy_import_module)
     model_instance = model.ModelFactory.init(model_name, dataset=DummyDataset(), extra="value")
     assert model_instance.__class__ is expected_cls
     assert isinstance(model_instance._dataset, DummyDataset)
     assert model_instance._kwargs.get("extra") == "value"
 
-    assert "nifreeze.model.dmri" in imported_modules, (
-        "Factory should import 'nifreeze.model.dmri' for dMRI model names"
-    )
-    assert "nifreeze.model.pet" not in imported_modules, (
-        "Factory should not import 'nifreeze.model.pet' when resolving dMRI models"
-    )
+    if model_name.lower() == "pet":
+        assert "nifreeze.model.dmri" not in imported_modules, (
+            "Factory should not import 'nifreeze.model.dmri' when resolving PET models"
+        )
+    else:
+        assert "nifreeze.model.dmri" in imported_modules, (
+            "Factory should import 'nifreeze.model.dmri' for dMRI model names"
+        )
+        assert "nifreeze.model.pet" not in imported_modules, (
+            "Factory should not import 'nifreeze.model.pet' when resolving dMRI models"
+        )
 
 
 @pytest.mark.parametrize("name", ["pet", "PET"])
