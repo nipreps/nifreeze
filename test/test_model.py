@@ -22,6 +22,7 @@
 #
 """Unit tests exercising base model."""
 
+import builtins
 import contextlib
 import re
 import sys
@@ -331,14 +332,27 @@ def test_model_factory_valid_models(monkeypatch, model_name, expected_cls):
             return DummyDMRI
         raise ImportError(f"Unexpected import: {name}")
 
+    # The PET branch uses a ``from ... import`` statement, so also track
+    # the module names passed to ``builtins.__import__``.
+    real_import = builtins.__import__
+
+    def tracking_import(name, *args, **kwargs):
+        imported_modules.append(name)
+        return real_import(name, *args, **kwargs)
+
     monkeypatch.setattr(model.pet, "BSplinePETModel", DummyPETModel)
     monkeypatch.setattr("importlib.import_module", dummy_import_module)
+    monkeypatch.setattr(builtins, "__import__", tracking_import)
     model_instance = model.ModelFactory.init(model_name, dataset=DummyDataset(), extra="value")
     assert model_instance.__class__ is expected_cls
     assert isinstance(model_instance._dataset, DummyDataset)
     assert model_instance._kwargs.get("extra") == "value"
 
+    # Check the imported modules
     if model_name.lower() == "pet":
+        assert "nifreeze.model.pet" in imported_modules, (
+            "Factory should import 'nifreeze.model.pet' when model_name is 'pet'"
+        )
         assert "nifreeze.model.dmri" not in imported_modules, (
             "Factory should not import 'nifreeze.model.dmri' when resolving PET models"
         )
