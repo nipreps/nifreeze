@@ -534,10 +534,9 @@ class _Problem:
     translation, the metric's values and their derivatives with respect to both (see
     :class:`~nifreeze.registration.metrics.ImageMetrics`).
 
-    This is the *prediction GEM*: the metric reads each volume at points of the reference
-    space, so the field is estimated in the reference space's coordinates, yet
-    :math:`W_v` applies it in the acquired space's coordinates, after the head motion:
-    an implementation oversight that nonetheless performed well (nipreps/nifreeze#787).
+    The metric reads each target at its points and the volume through :math:`W_v`: the
+    head motion :math:`M_v`, held as given (the initialization), then the field, which
+    applies on :math:`M_v(x)` (see :meth:`matrices`).
     """
 
     def __init__(
@@ -578,10 +577,57 @@ class _Problem:
         return matrix, scales, self.sign * slopes @ self.rotation
 
     def matrices(self, theta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Each volume's mapping in the voxel frame: its matrix and translation."""
+        r"""
+        Each volume's mapping in the voxel frame: its matrix and translation.
+
+        The mapping of volume :math:`v` is its head motion, then its field,
+        :math:`W_v(x) = E_v(M_v(x))`. The head motion :math:`M_v(x) = R_v x + t_v`
+        (``self.motions``) is not estimated: it is the initialization, held as given. The
+        field applies on :math:`y = M_v(x)`,
+
+        .. math::
+
+            E_v(y) = y - e\, r_v^T (y - z),
+
+        with :math:`e` the unit vector of the phase-encoding axis (``self.axis``),
+        :math:`z` the fields' zero point (``self.zero``) and :math:`r_v` the volume's
+        slopes in the voxel frame, from :math:`C` and the exponent (:meth:`_rows`).
+        Expanded,
+
+        .. math::
+
+            W_v(x) = E_v(M_v(x)) = L_v x + o_v, \qquad
+            L_v = R_v - e\, r_v^T R_v, \qquad
+            o_v = t_v - e\, r_v^T (t_v - z).
+
+        Since :math:`e` has a single nonzero entry, the field changes only the
+        phase-encoding row of :math:`R_v` and the phase-encoding entry of :math:`t_v`,
+        for all volumes at once:
+
+        - ``np.einsum("nk,nkj->nj", rows, rotations)`` gives the row :math:`r_v^T R_v`
+          of each volume ``n``, summing ``rows[n, k] * rotations[n, k, j]`` over ``k``;
+        - ``np.einsum("nk,nk->n", rows, translations - self.zero)`` gives the number
+          :math:`r_v^T (t_v - z)` of each volume ``n``, summing over ``k``.
+
+        Parameters
+        ----------
+        theta : :obj:`~numpy.ndarray`
+            The 10 estimated parameters: the 9 entries of the tensor :math:`C`, row by
+            row, times the mask's radius (so that a unit moves its edge about 1 mm), then
+            the exponent :math:`p` (see :meth:`unpack`).
+
+        Returns
+        -------
+        linear : :obj:`~numpy.ndarray`
+            The matrices :math:`L_v`, ``(N, 3, 3)``.
+        offset : :obj:`~numpy.ndarray`
+            The translations :math:`o_v`, ``(N, 3)``.
+
+        """
         rows = self._rows(theta)[2]
         rotations, translations = self.motions[:, :3, :3], self.motions[:, :3, 3]
         linear = rotations.copy()
+        # E applies here, on M(x): it changes the phase-encoding row of L and entry of o
         linear[:, self.axis] -= np.einsum("nk,nkj->nj", rows, rotations)
         offset = translations.copy()
         offset[:, self.axis] -= np.einsum("nk,nk->n", rows, translations - self.zero)
@@ -714,15 +760,9 @@ class GEM:
     frame, and kept within the mask's box and ``margin``; a point mapped beyond it does
     not count.
 
-    This implementation is the *prediction GEM*: it estimates the fields in the
-    reference (*prediction*) space. The alternative under study, the *acquired GEM*
-    (nipreps/nifreeze#776), estimates them in the acquired space (the moved and
-    eddy-distorted volume from the scanner). In an implementation oversight that
-    nonetheless performed well, the prediction GEM applies each estimated field in the
-    acquired space's coordinates, after the volume's head motion; it was not reached by
-    deriving the equations and accepting a trade-off. As it is estimated in the
-    reference space, the field analytically applies first, before the head motion
-    (nipreps/nifreeze#787).
+    The target is read at the points, and the sample through the volume's mapping: its
+    head motion, held as given (the initialization), then its field, which applies on
+    the moved points, in the coordinates of the volume as acquired.
 
     Parameters
     ----------
