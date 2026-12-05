@@ -534,10 +534,9 @@ class _Problem:
     translation, the metric's values and their derivatives with respect to both (see
     :class:`~nifreeze.registration.metrics.ImageMetrics`).
 
-    This is the *prediction GEM*: the metric reads each volume at points of the reference
-    space, so the field is estimated in the reference space's coordinates, yet
-    :math:`W_v` applies it in the acquired space's coordinates, after the head motion:
-    an implementation oversight that nonetheless performed well (nipreps/nifreeze#787).
+    The metric reads each target at its points and the volume through :math:`W_v`: the
+    head motion :math:`M_v`, held as given (the initialization), then the field, which
+    applies on :math:`M_v(x)` (see :meth:`matrices`).
     """
 
     def __init__(
@@ -761,15 +760,9 @@ class GEM:
     frame, and kept within the mask's box and ``margin``; a point mapped beyond it does
     not count.
 
-    This implementation is the *prediction GEM*: it estimates the fields in the
-    reference (*prediction*) space. The alternative under study, the *acquired GEM*
-    (nipreps/nifreeze#776), estimates them in the acquired space (the moved and
-    eddy-distorted volume from the scanner). In an implementation oversight that
-    nonetheless performed well, the prediction GEM applies each estimated field in the
-    acquired space's coordinates, after the volume's head motion; it was not reached by
-    deriving the equations and accepting a trade-off. As it is estimated in the
-    reference space, the field analytically applies first, before the head motion
-    (nipreps/nifreeze#787).
+    The target is read at the points, and the sample through the volume's mapping: its
+    head motion, held as given (the initialization), then its field, which applies on
+    the moved points, in the coordinates of the volume as acquired.
 
     Parameters
     ----------

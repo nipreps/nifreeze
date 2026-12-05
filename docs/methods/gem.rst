@@ -122,18 +122,9 @@ prints how each stage ended
 The images are prepared as for ITK's registration of each volume on its own: clipped to
 the volume's intensity window, winsorized and histogram-matched as the settings ask.
 
-This implementation is the *prediction GEM*: it estimates the fields in the
-reference (*prediction*) space.
-The alternative under study, the *acquired GEM*
-(`#776 <https://github.com/nipreps/nifreeze/issues/776>`__), estimates them in the
-acquired space (i.e., the moved and eddy-distorted volume from the scanner).
-In an implementation oversight that nonetheless performed well,
-the prediction GEM applies each estimated field in the acquired space's
-coordinates, after the volume's head motion.
-It was not reached by deriving the equations and accepting a trade-off.
-Nonetheless, as it is estimated in the reference space, the field
-analytically applies first, before the head motion
-(`#787 <https://github.com/nipreps/nifreeze/issues/787>`__).
+The cost reads each target at points inside the brain mask, and the volume through
+its mapping: its head motion, held as given (the initialization), then its field,
+which applies on the moved points, in the coordinates of the volume as acquired.
 
 Running GEM
 -----------
