@@ -1,0 +1,7 @@
+nifreeze.registration.metrics module
+====================================
+
+.. automodule:: nifreeze.registration.metrics
+   :members:
+   :show-inheritance:
+   :undoc-members:
