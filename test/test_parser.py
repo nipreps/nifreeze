@@ -26,32 +26,139 @@
 from pathlib import Path
 
 import pytest
-import yaml
 
 from nifreeze.cli.parser import (
+    EDDY_GEM_ERROR_MSG,
+    EDDY_MODEL_ERROR_MSG,
     _build_parser,
     _determine_single_fit_mode,
     _normalize_model_name,
-    _parse_yaml_config,
     parse_args,
 )
+from nifreeze.registration.base import AFFINE
 
 MIN_ARGS = ["data/dwi.h5"]
 
 
-def test_parse_yaml_config(tmp_path):
-    # Sample YAML content
-    yaml_content = {"key1": "value1", "key2": 2, "nested": {"subkey": "subvalue"}}
+def test_parser_registration(tmp_path):
+    """The backend, the settings file and the per-volume eddy-current pass, unset by default."""
+    input_file = tmp_path / "dwi.h5"
+    input_file.touch()
 
-    # Create a temporary YAML file
-    filename = tmp_path / "config_file.yaml"
-    with open(filename, "w") as f:
-        yaml.dump(yaml_content, f)
+    args, *_ = parse_args([str(input_file)])
+    assert (args.backend, args.align_config, args.eddy) == (None, None, None)
 
-    # Call the function
-    result = _parse_yaml_config(str(filename))
-    # Assert the result matches the original content
-    assert result == yaml_content
+    args, *_ = parse_args(
+        [
+            str(input_file),
+            "--backend",
+            "ants",
+            "--align-config",
+            "rigid.yaml",
+            "--gem-passes",
+            "0",
+            "--eddy",
+        ]
+    )
+    assert (args.backend, args.align_config, args.eddy) == (
+        "ants",
+        Path("rigid.yaml"),
+        AFFINE,
+    )
+
+    args, *_ = parse_args([str(input_file), "--gem-passes", "0", "--eddy", "eddy.yaml"])
+    assert args.eddy == Path("eddy.yaml")
+
+    with pytest.raises(SystemExit):
+        parse_args([str(input_file), "--backend", "flirt"])
+
+
+def test_parser_registration_is_the_backend_s_former_name(tmp_path, capsys):
+    """``--registration`` still sets the backend, with a deprecation warning."""
+    input_file = tmp_path / "dwi.h5"
+    input_file.touch()
+
+    args, *_ = parse_args([str(input_file), "--registration", "ants"])
+
+    assert args.backend == "ants"
+    assert "'--registration' is deprecated" in capsys.readouterr().err
+    assert "--registration" not in _build_parser().format_help()
+
+
+@pytest.mark.parametrize(
+    ("argv", "eddy", "model", "single_fit"),
+    [
+        ([], None, "gqi-krr", False),
+        (["--models", "dti", "singlegp-loo"], None, "gp-loo", True),
+        (
+            ["--models", "dti", "singlegp-loo", "--gem-passes", "0", "--eddy"],
+            AFFINE,
+            "gp-loo",
+            True,
+        ),
+        (["--eddy-model", "gp-loo"], None, "gp-loo", False),
+        (["--models", "gp-loo", "--eddy-model", "singleDTI"], None, "dti", True),
+        (["--models", "singlegqi-krr", "--eddy-model", "gqi-krr"], None, "gqi-krr", False),
+        (
+            ["--gem-passes", "0", "--eddy", "eddy.yaml", "--eddy-model", "gp-loo"],
+            Path("eddy.yaml"),
+            "gp-loo",
+            False,
+        ),
+    ],
+    ids=[
+        "default",
+        "last-model",
+        "per-volume",
+        "own-model",
+        "own-single",
+        "own-fit-mode",
+        "per-volume-own",
+    ],
+)
+def test_parser_eddy_model(tmp_path, argv, eddy, model, single_fit):
+    """The eddy-current passes' model: their own, or the cascade's last."""
+    input_file = tmp_path / "dwi.h5"
+    input_file.touch()
+
+    args, *_ = parse_args([str(input_file), *argv])
+    assert (args.eddy, args.eddy_model, args.eddy_single_fit) == (eddy, model, single_fit)
+
+
+@pytest.mark.parametrize(
+    ("argv", "passes"),
+    [([], None), (["--gem-passes", "0"], 0), (["--gem-passes", "2"], 2)],
+    ids=["default", "off", "two"],
+)
+def test_parser_gem_passes(tmp_path, argv, passes):
+    """``--gem-passes`` is left unset unless given, for the run to resolve on its data."""
+    input_file = tmp_path / "dwi.h5"
+    input_file.touch()
+
+    args, *_ = parse_args([str(input_file), *argv])
+    assert args.gem_passes == passes
+    assert args.models == ["gqi-krr"]
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["--gem-passes", "-1"], "expected zero or more passes, got '-1'"),
+        (["--gem-passes", "two"], "expected zero or more passes, got 'two'"),
+        (["--eddy"], EDDY_GEM_ERROR_MSG),
+        (["--gem-passes", "3", "--eddy"], EDDY_GEM_ERROR_MSG),
+        (["--gem-passes", "0", "--eddy-model", "gp-loo"], EDDY_MODEL_ERROR_MSG),
+    ],
+    ids=["negative", "not-a-number", "eddy-with-default", "eddy-with-gem", "model-without-pass"],
+)
+def test_parser_rejects_the_eddy_options(tmp_path, capsys, argv, message):
+    """GEM's passes and ``--eddy`` exclude each other, and a model needs a pass to run."""
+    input_file = tmp_path / "dwi.h5"
+    input_file.touch()
+
+    with pytest.raises(SystemExit):
+        parse_args([str(input_file), *argv])
+    assert message in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -99,7 +206,7 @@ def test_parser_valid(tmp_path, argv):
     args = _build_parser().parse_args(argv)
 
     assert args.input_file == datapath
-    assert args.models == ["trivial"]
+    assert args.models == ["gqi-krr"]
 
 
 @pytest.mark.parametrize(
@@ -228,6 +335,70 @@ def test_parser_dwi_data(repodata, datadir, models, gradient_filebasename, ignor
 
     if ignore_b0:
         assert model_kwargs["ignore_bzero"] == ignore_b0
+
+
+def test_parser_closed_form_lovo_options(tmp_path):
+    """Closed-form LOVO options reach the model keyword arguments."""
+    input_file = tmp_path / "dwi.h5"
+    input_file.touch()
+    hp_file = tmp_path / "hp.json"
+
+    *_, model_kwargs = parse_args([str(input_file), "--models", "gp-loo"])
+    assert "hyperparameters" not in model_kwargs
+    assert "nvox_prefit" not in model_kwargs
+
+    *_, model_kwargs = parse_args(
+        [
+            str(input_file),
+            "--models",
+            "gp-loo",
+            "--gp-hyperparameters",
+            str(hp_file),
+            "--nvox-prefit",
+            "500",
+        ]
+    )
+    assert model_kwargs["hyperparameters"] == hp_file
+    assert model_kwargs["nvox_prefit"] == 500
+
+
+def test_parser_debug_dir(tmp_path):
+    """``--debug-dir`` is off by default and parsed as a path."""
+    input_file = tmp_path / "dwi.h5"
+    input_file.touch()
+
+    args, *_ = parse_args([str(input_file)])
+    assert args.debug_dir is None
+
+    args, *_ = parse_args([str(input_file), "--debug-dir", str(tmp_path / "debug")])
+    assert args.debug_dir == tmp_path / "debug"
+
+
+def test_parser_no_instant_update(tmp_path):
+    """The instant update is on by default; ``--no-instant-update`` turns it off."""
+    input_file = tmp_path / "dwi.h5"
+    input_file.touch()
+
+    args, *_ = parse_args([str(input_file)])
+    assert args.instant_update is True
+
+    args, *_ = parse_args([str(input_file), "--no-instant-update"])
+    assert args.instant_update is False
+
+
+def test_parser_pet_timing_file(tmp_path):
+    """``--timing-file`` forwards ``temporal_file`` for PET NIfTI inputs."""
+    input_file = tmp_path / "pet.nii.gz"
+    timing_file = tmp_path / "pet.json"
+    input_file.touch()
+    timing_file.touch()
+
+    args, extra_kwargs, estimator_kwargs, _ = parse_args(
+        [str(input_file), "--models", "pet", "--timing-file", str(timing_file)]
+    )
+    assert args.models == ["pet"]
+    assert extra_kwargs["temporal_file"] == timing_file
+    assert estimator_kwargs["pet"] == {"single_fit": False}
 
 
 @pytest.mark.parametrize(

@@ -22,10 +22,10 @@
 #
 """Unit tests exercising the estimator."""
 
-import json
+import os
 import re
 from collections.abc import Sized
-from importlib.resources import files
+from itertools import product
 from os import cpu_count
 from pathlib import Path
 from typing import Callable, Set
@@ -34,18 +34,24 @@ import nibabel as nb
 import nitransforms as nt
 import numpy as np
 import pytest
+import yaml
 from nibabel.affines import from_matvec
+from nibabel.arrayproxy import ArrayProxy
 from nibabel.eulerangles import euler2mat
 from nipype.interfaces.ants.registration import Registration
 from nipype.interfaces.base import Undefined
+from nitransforms.resampling import apply
 
+from nifreeze.data.filtering import robust_window
 from nifreeze.registration import ants
 from nifreeze.registration.ants import (
+    REGISTRATION_INIT_WITHOUT_COLLAPSE_ERROR_MSG,
     REGISTRATION_MALFORMED_SETTINGS_ERROR_MSG,
     _massage_mask_path,
     _prepare_registration_data,
     generate_command,
 )
+from nifreeze.registration.base import load_config
 from nifreeze.registration.utils import displacements_within_mask
 from nifreeze.utils.ndimage import load_api
 
@@ -60,18 +66,6 @@ def random_nifti_file(tmp_path, setup_random_uniform_spatial_data) -> Callable:
             filename = tmp_path / filename
         _img = nb.Nifti1Image(_data, _affine)
         _img.to_filename(filename)
-        return filename
-
-    return _make
-
-
-@pytest.fixture
-def json_file(tmp_path) -> Callable:
-    def _make(settings_dict, filename):
-        if not filename.is_absolute():
-            filename = tmp_path / filename
-        filename = Path(filename)
-        filename.write_text(json.dumps(settings_dict))
         return filename
 
     return _make
@@ -144,7 +138,100 @@ def test_prepare_registration_data(tmp_path, init_affine, expect_init_file):
         assert not init_file_expected_path.exists(), "Unexpected init file found on disk"
 
 
-def test_generate_command_malformed_settings(tmp_path, monkeypatch, random_nifti_file, json_file):
+@pytest.mark.parametrize("window", [None, (200.0, 800.0)])
+@pytest.mark.parametrize("dtype", ["float32", "int16"])
+def test_prepare_registration_data_clip(request, tmp_path, dtype, window):
+    """Both images are clipped to one window, in their units, and the inputs are unchanged."""
+    rng = request.node.rng
+    sample = (rng.random((16, 16, 16)) * 1000).astype(dtype)
+    predicted = (rng.random((16, 16, 16)) * 1000).astype(dtype)
+    originals = (sample.copy(), predicted.copy())
+
+    predicted_path, sample_path, _ = _prepare_registration_data(
+        sample=sample,
+        predicted=predicted,
+        affine=np.eye(4),
+        vol_idx=0,
+        dirname=tmp_path,
+        clip="both",
+        window=window,
+    )
+
+    assert np.array_equal(sample, originals[0])
+    assert np.array_equal(predicted, originals[1])
+
+    # Without a window, the sample sets it
+    a_min, a_max = window or robust_window(sample)
+    step = (a_max - a_min) / ants.WINDOW_LEVELS
+    for path, original in zip((sample_path, predicted_path), originals, strict=True):
+        assert path.suffix == ".nii"
+        img = load_api(str(path), nb.Nifti1Image)
+        assert img.get_data_dtype() == np.int16
+        if dtype == "int16":
+            # Integers keep their values within the window
+            expected = np.clip(original, np.ceil(a_min), np.floor(a_max))
+            assert np.array_equal(img.get_fdata(), expected)
+        else:
+            # Floats are stored as 12-bit codes that map back to the window
+            assert isinstance(img.dataobj, ArrayProxy)
+            codes = np.asanyarray(img.dataobj.get_unscaled())
+            assert codes.min() >= 0
+            assert codes.max() <= ants.WINDOW_LEVELS
+            expected = np.clip(original, a_min, a_max)
+            assert np.allclose(img.get_fdata(), expected, rtol=0, atol=0.51 * step)
+
+
+def test_prepare_registration_data_clip_sample(tmp_path):
+    """With ``clip="sample"``, the prediction is written as it is."""
+    sample = np.linspace(0.0, 1000.0, 16**3, dtype="float32").reshape((16, 16, 16))
+    predicted = 2.0 * sample
+
+    predicted_path, sample_path, _ = _prepare_registration_data(
+        sample=sample,
+        predicted=predicted,
+        affine=np.eye(4),
+        vol_idx=0,
+        dirname=tmp_path,
+        clip="sample",
+        window=(100.0, 900.0),
+    )
+
+    assert np.array_equal(load_api(str(predicted_path), nb.Nifti1Image).get_fdata(), predicted)
+    written = load_api(str(sample_path), nb.Nifti1Image).get_fdata()
+    assert np.allclose([written.min(), written.max()], [100.0, 900.0])
+
+
+def test_write_aligned(tmp_path):
+    """The aligned trace shows the moving image where resampling would put it."""
+    affine = from_matvec(np.diag([2.0, 2.0, 2.5]), [-20.0, -22.0, -18.0])
+    grid = np.indices((20, 22, 16)).astype("float32")
+    blob = 1000.0 * np.exp(-((grid[0] - 9) ** 2 + (grid[1] - 12) ** 2 + (grid[2] - 7) ** 2) / 18)
+    fixed_path = tmp_path / "fixed.nii"
+    moving_path = tmp_path / "moving.nii"
+    ants._to_nifti(blob, affine, fixed_path)
+    # The 12-bit encoding ANTs receives
+    ants._to_nifti(blob, affine, moving_path, window=(0.0, 1000.0))
+    # Fixed-to-moving transform in world coordinates, as `_run_registration` returns it
+    matrix = from_matvec(euler2mat(0.05, -0.03, 0.08), [1.5, -2.0, 0.8])
+    aligned_path = tmp_path / "aligned.nii"
+
+    ants._write_aligned(moving_path, matrix, aligned_path)
+
+    moving = load_api(str(moving_path), nb.Nifti1Image)
+    aligned = load_api(str(aligned_path), nb.Nifti1Image)
+    assert isinstance(moving.dataobj, ArrayProxy)
+    assert isinstance(aligned.dataobj, ArrayProxy)
+    # The data are copied as they are, scaling included
+    assert np.array_equal(aligned.dataobj.get_unscaled(), moving.dataobj.get_unscaled())
+    assert np.array_equal(aligned.get_fdata(), moving.get_fdata())
+    assert np.allclose(aligned.affine, np.linalg.inv(matrix) @ moving.affine)
+    # Seen on the fixed grid, the trace matches the moving image resampled through the transform
+    resampled = apply(nt.linear.Affine(matrix), moving_path, reference=fixed_path)
+    viewed = apply(nt.linear.Affine(np.eye(4)), aligned_path, reference=fixed_path)
+    assert np.allclose(np.asanyarray(viewed.dataobj), np.asanyarray(resampled.dataobj), atol=1e-3)
+
+
+def test_generate_command_malformed_settings(tmp_path, random_nifti_file):
     fixed = random_nifti_file(tmp_path / "fixed.nii.gz")
     moving = random_nifti_file(tmp_path / "moving.nii.gz")
 
@@ -153,7 +240,7 @@ def test_generate_command_malformed_settings(tmp_path, monkeypatch, random_nifti
     malformed_settings = {
         "metric": ["MattesLevel1", "MattesLevel2"],  # length 2
         "sampling_percentage": [0.2],  # length 1 -> inconsistency triggers the RuntimeError
-        # Include a few single-valued params so the JSON looks realistic
+        # Include a few single-valued params so the settings look realistic
         "collapse_output_transforms": 1,
         "dimension": 3,
         "initialize_transforms_per_stage": 0,
@@ -161,11 +248,6 @@ def test_generate_command_malformed_settings(tmp_path, monkeypatch, random_nifti
         "output_transform_prefix": "transform",
         "write_composite_transform": 0,
     }
-
-    settings_file = json_file(malformed_settings, tmp_path / "malformed_settings.json")
-
-    # Monkeypatch _get_ants_settings to return our controlled settings file
-    monkeypatch.setattr(ants, "_get_ants_settings", lambda settings="": Path(settings_file))
 
     # Required to avoid mypy errors about objects not having a Size mypy happy
     levels: Set[int] = set()
@@ -182,7 +264,7 @@ def test_generate_command_malformed_settings(tmp_path, monkeypatch, random_nifti
         RuntimeError,
         match=re.escape(REGISTRATION_MALFORMED_SETTINGS_ERROR_MSG.format(levels=levels)),
     ):
-        generate_command(fixed_path=fixed, moving_path=moving, default="unused")
+        generate_command(fixed_path=fixed, moving_path=moving, align_config=malformed_settings)
 
 
 def test_generate_command_basic(tmp_path, random_nifti_file):
@@ -198,6 +280,45 @@ def test_generate_command_basic(tmp_path, random_nifti_file):
     assert isinstance(reg, Registration)
     assert reg.inputs.fixed_image[0] == str(Path(fixed).absolute())
     assert reg.inputs.moving_image[0] == str(Path(moving).absolute())
+
+
+def test_generate_command_from_a_settings_file(tmp_path, random_nifti_file):
+    """A file's ``ants`` section sets every level, and how many there are."""
+    fixed = random_nifti_file(tmp_path / "fixed.nii.gz")
+    moving = random_nifti_file(tmp_path / "moving.nii.gz")
+
+    # A third level, at full resolution
+    settings = load_config(None, "ants")
+    for value in settings.values():
+        if isinstance(value, list):
+            value.append(value[-1])
+    settings["shrink_factors"][-1] = [1]
+    settings_file = tmp_path / "three-levels.yaml"
+    settings_file.write_text(yaml.safe_dump({"ants": settings}))
+
+    cmdline = generate_command(fixed, moving, align_config=settings_file).cmdline
+    assert cmdline.count("--transform Rigid") == 3
+    assert "--shrink-factors 3 " in cmdline
+    assert "--shrink-factors 2 " in cmdline
+    assert "--shrink-factors 1 " in cmdline
+
+
+def test_run_registration_passes_a_settings_file(tmp_path, monkeypatch):
+    """``align_config`` reaches generate_command as given, so a path is not mangled."""
+    received = {}
+
+    class Stop(Exception):
+        pass
+
+    def capture(*args, **kwargs):
+        received.update(kwargs)
+        raise Stop
+
+    monkeypatch.setattr(ants, "generate_command", capture)
+    settings_file = str(tmp_path / "settings.yaml" / "variant.yaml")
+    with pytest.raises(Stop):
+        ants._run_registration("fixed.nii", "moving.nii", 0, tmp_path, align_config=settings_file)
+    assert received["align_config"] == settings_file
 
 
 def test_generate_command_with_masks_init_and_threads(tmp_path, random_nifti_file):
@@ -250,86 +371,44 @@ def test_generate_command_with_masks_init_and_threads(tmp_path, random_nifti_fil
     assert str(mask) in fim or str(mask.absolute()) in fim
 
 
-@pytest.mark.parametrize(
-    "settings_dict, shrink_override, metric_override, expected_shrink, expected_metric, case_name",
-    [
-        (
-            # Single-level settings (nlevels == 1)
-            {
-                "shrink_factors": [[3]],
-                "metric": ["Mattes"],
-                "collapse_output_transforms": True,
-                "dimension": 3,
-                "initialize_transforms_per_stage": False,
-                "interpolation": "Linear",
-                "output_transform_prefix": "transform",
-                "write_composite_transform": False,
-            },
-            5,
-            ["MI"],
-            [[5]],
-            [["MI"]],
-            "single",
-        ),
-        (
-            # Multi-level settings (nlevels == 2)
-            {
-                "shrink_factors": [[4], [2]],
-                "metric": [["MI"], ["MattesLevel2"]],
-                "collapse_output_transforms": True,
-                "dimension": 3,
-                "initialize_transforms_per_stage": False,
-                "interpolation": "Linear",
-                "output_transform_prefix": "transform",
-                "write_composite_transform": False,
-            },
-            9,
-            ["Demons"],
-            [[4], [9]],
-            [["MI"], ["Demons"]],
-            "multi",
-        ),
-    ],
-)
-def test_generate_command_override_nested_list_parameters(
-    tmp_path,
-    monkeypatch,
-    random_nifti_file,
-    json_file,
-    settings_dict,
-    shrink_override,
-    metric_override,
-    expected_shrink,
-    expected_metric,
-    case_name,
-):
-    """Ensure that generate_command applies overrides for:
-      - a PARAMETERS_DOUBLE_LIST key (shrink_factors)
-      - a PARAMETERS_SINGLE_LIST key (metric)
+def test_generate_command_threads_hold_over_the_environment(tmp_path, monkeypatch):
+    """A thread count set for every process (as CI does) does not override the caller's."""
+    monkeypatch.setenv("ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS", "4")
+    fixed = tmp_path / "fixed.nii"
+    moving = tmp_path / "moving.nii"
+    fixed.touch()
+    moving.touch()
 
-    The test monkeypatches _get_ants_settings to return a controlled JSON file
-    so generate_command's mutation of settings is deterministic.
-    """
+    reg = generate_command(fixed, moving, num_threads=1)
+
+    # nipype runs ANTs with the process's environment, updated by the interface's
+    environ = dict(os.environ) | dict(reg.inputs.environ)
+    # ITK reads ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS first, and NSLOTS only without it
+    assert environ["ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS"] == "1"
+
+
+def test_generate_command_init_requires_collapse(tmp_path, random_nifti_file):
+    """An initial transform is only read back correctly if ANTs collapses the output."""
     fixed = random_nifti_file(tmp_path / "fixed.nii.gz")
     moving = random_nifti_file(tmp_path / "moving.nii.gz")
+    settings = {
+        "shrink_factors": [[2]],
+        "metric": ["Mattes"],
+        "collapse_output_transforms": False,
+        "dimension": 3,
+        "interpolation": "Linear",
+        "output_transform_prefix": "transform",
+        "write_composite_transform": False,
+    }
+    init_path = tmp_path / "init.mat"
+    init_path.write_text("ITK transform placeholder")
 
-    settings_file = json_file(settings_dict, tmp_path / f"settings_{case_name}.json")
-
-    # Monkeypatch the resolver
-    monkeypatch.setattr(ants, "_get_ants_settings", lambda settings="": Path(settings_file))
-
-    # Call generate_command with overrides that should affect the last level
-    reg = generate_command(
-        fixed_path=fixed,
-        moving_path=moving,
-        default="unused",
-        shrink_factors=shrink_override,
-        metric=metric_override,
-    )
-
-    # Assert the resulting Registration.inputs reflect the expected overrides
-    assert reg.inputs.shrink_factors[:] == expected_shrink
-    assert reg.inputs.metric[:] == expected_metric
+    # Without an initial transform, these settings are accepted
+    generate_command(fixed_path=fixed, moving_path=moving, align_config=settings)
+    with pytest.raises(ValueError, match=re.escape(REGISTRATION_INIT_WITHOUT_COLLAPSE_ERROR_MSG)):
+        generate_command(
+            fixed_path=fixed, moving_path=moving, align_config=settings, init_affine=init_path
+        )
 
 
 @pytest.mark.parametrize(
@@ -342,7 +421,7 @@ def test_generate_command_override_nested_list_parameters(
     ],
 )
 def test_generate_command_masks_and_init_propagation(
-    tmp_path, monkeypatch, use_masks, use_init_affine, random_nifti_file, json_file
+    tmp_path, use_masks, use_init_affine, random_nifti_file
 ):
     """Ensure generate_command:
     - propagates fixed/moving masks into Registration.inputs as
@@ -364,11 +443,6 @@ def test_generate_command_masks_and_init_propagation(
         "output_transform_prefix": "transform",
         "write_composite_transform": False,
     }
-    settings_file = json_file(_settings, tmp_path / "settings.json")
-
-    # Monkeypatch the resolver
-    monkeypatch.setattr(ants, "_get_ants_settings", lambda settings="": Path(settings_file))
-
     fixed_mask = None
     moving_mask = None
     if use_masks:
@@ -383,7 +457,7 @@ def test_generate_command_masks_and_init_propagation(
     reg = generate_command(
         fixed_path=fixed,
         moving_path=moving,
-        default="unused",
+        align_config=_settings,
         fixedmask_path=fixed_mask if use_masks else None,
         movingmask_path=moving_mask if use_masks else None,
         init_affine=init_path if use_init_affine else None,
@@ -430,14 +504,29 @@ def test_generate_command_masks_and_init_propagation(
         )
 
 
-@pytest.mark.parametrize("r_x", [0.0, 0.1, 0.3])
-@pytest.mark.parametrize("r_y", [0.0, 0.1, 0.3])
-@pytest.mark.parametrize("r_z", [0.0, 0.1, 0.3])
-@pytest.mark.parametrize("t_x", [0.0, 1.0])
-@pytest.mark.parametrize("t_y", [0.0, 1.0])
-@pytest.mark.parametrize("t_z", [0.0, 1.0])
+_B0_ROTATIONS = (0.0, 0.1, 0.3)  # radians, about each axis
+_B0_TRANSLATIONS = (0.0, 1.0)  # millimeters, along each axis
+
+
+def _b0_motions():
+    """Every combination of the rotations and translations, as ``pytest.param``.
+
+    Only the corners run on pull requests and pushes: no motion, each axis alone at its
+    largest rotation or translation, and all six at their largest. The remaining 208
+    combinations are marked ``slow``, and the test workflow runs them weekly (#681).
+    """
+    r_max, t_max = max(_B0_ROTATIONS), max(_B0_TRANSLATIONS)
+    corners: set[tuple[float, ...]] = {(0.0,) * 6, (r_max,) * 3 + (t_max,) * 3}
+    for axis in range(3):
+        corners.add(tuple(r_max if i == axis else 0.0 for i in range(6)))
+        corners.add(tuple(t_max if i == axis + 3 else 0.0 for i in range(6)))
+
+    for motion in product(*(_B0_ROTATIONS,) * 3, *(_B0_TRANSLATIONS,) * 3):
+        yield pytest.param(*motion, marks=() if motion in corners else pytest.mark.slow)
+
+
+@pytest.mark.parametrize(("r_x", "r_y", "r_z", "t_x", "t_y", "t_z"), list(_b0_motions()))
 @pytest.mark.parametrize("dataset", ["hcph", "dwi"])
-# @pytest.mark.parametrize("dataset", ["dwi"])
 def test_ANTs_config_b0(datadir, tmp_path, dataset, r_x, r_y, r_z, t_x, t_y, t_z):
     """Check that the registration parameters for b=0
     gives a good estimate of known affine"""
@@ -454,7 +543,7 @@ def test_ANTs_config_b0(datadir, tmp_path, dataset, r_x, r_y, r_z, t_x, t_y, t_z
 
     registration = Registration(
         terminal_output="file",
-        from_file=files("nifreeze.registration").joinpath("config/b0-to-b0_level0.json"),
+        **load_config(None, "ants"),
         fixed_image=str(fixed.absolute()),
         moving_image=str(moving.absolute()),
         fixed_image_masks=[str(fixed_mask)],

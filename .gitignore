@@ -68,6 +68,10 @@ instance/
 # Sphinx documentation
 docs/_build/
 docs/api/
+# Prediction gallery pages, fetched by tools/fetch_gallery.py
+docs/edd/gallery/
+# The corrections animation, fetched from GIN by the docs build
+docs/_static/gem/corrections-*.svg
 
 # PyBuilder
 target/
@@ -119,3 +123,7 @@ src/nifreeze/_version.py
 # LLM-Wiki: original source PDFs backing wiki pages (not versioned)
 .wiki/_sources/
 .local.yaml
+
+# ASV benchmark results and dashboard
+benchmarks/results/
+benchmarks/html/

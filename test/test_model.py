@@ -22,6 +22,7 @@
 #
 """Unit tests exercising base model."""
 
+import builtins
 import contextlib
 import re
 import sys
@@ -120,7 +121,7 @@ def test_trivial_model(request, use_mask):
     gradients = np.hstack((bvecs, bvals))
 
     data = DWI(
-        dataobj=rng.normal(size=(*_S0.shape, n_vols)),
+        dataobj=rng.normal(size=(n_vols, *_S0.shape)),
         affine=np.eye(4),
         bzero=_clipped_S0,
         brainmask=mask,
@@ -138,13 +139,13 @@ def test_trivial_model(request, use_mask):
 def test_expectation_model(request):
     class DummySequenceDataset:
         def __init__(self, data, brainmask):
-            # data_4d shape is (x,y,z,t)
+            # data_4d shape is (t,x,y,z)
             self.data = data
             self.brainmask = brainmask
 
         def __len__(self):
             # pretend T timepoints
-            return self.data.shape[-1]
+            return self.data.shape[0]
 
         def __getitem__(self, index):
             # When index is boolean mask, emulate the original dataset behavior:
@@ -152,15 +153,15 @@ def test_expectation_model(request):
             if isinstance(index, (list, tuple, np.ndarray)):
                 # Boolean indexing along time axis
                 sel = np.asarray(index, dtype=bool)
-                # Create subset along last axis and return as first element in tuple
-                return (self.data[..., sel],)
+                # Create subset along first axis and return as first element in tuple
+                return (self.data[sel],)
             # Other cases: forward slice/index to the timepoint
-            return (self.data[..., index],)
+            return (self.data[index],)
 
     # Create a dataset with a single voxel and 4 timepoints
     vals = np.array([1.0, 2.0, 3.0, 4.0], dtype=float)
-    _data = vals.reshape((1, 1, 1, -1))
-    _brainmask = request.node.rng.choice([True, False], size=_data.shape[:3])
+    _data = vals.reshape((-1, 1, 1, 1))
+    _brainmask = request.node.rng.choice([True, False], size=_data.shape[1:])
     dataset = DummySequenceDataset(_data, _brainmask)
 
     stat = "mean"
@@ -174,25 +175,25 @@ def test_expectation_model(request):
     index_mask = np.ones(len(dataset), dtype=bool)
     index_mask[_index] = False
     pred = em_model.fit_predict(index=1)
-    assert np.allclose(pred, avg_func(dataset[index_mask][0], axis=-1))
+    assert np.allclose(pred, avg_func(dataset[index_mask][0], axis=0))
 
     # First call with index=None should compute and lock the fit
     pred = em_model.fit_predict(index=None)
     assert em_model._locked_fit is not None
     assert np.allclose(pred, em_model._locked_fit)
-    assert np.allclose(pred, avg_func(_data, axis=-1))
+    assert np.allclose(pred, avg_func(_data, axis=0))
     # Calling again returns the locked fit
     pred2 = em_model.fit_predict(index=None)
     assert pred2 is pred
 
 
 def test_factory_none_raises(setup_random_base_data):
-    dataobj, affine, brainmask, motion_affines, datahdr = setup_random_base_data
+    dataobj, affine, brainmask, motion, datahdr = setup_random_base_data
     dataset: BaseDataset = BaseDataset(
         dataobj=dataobj,
         affine=affine,
         brainmask=brainmask,
-        motion_affines=motion_affines,
+        motion=motion,
         datahdr=datahdr,
     )
     with pytest.raises(RuntimeError, match="No model identifier provided."):
@@ -219,7 +220,7 @@ def test_model_factory_invalid_model():
     ],
 )
 def test_factory_variants(name, expected_cls, setup_random_base_data, particular_case):
-    dataobj, affine, brainmask, motion_affines, datahdr = setup_random_base_data
+    dataobj, affine, brainmask, motion, datahdr = setup_random_base_data
 
     class BaseDatasetRef(BaseDataset):
         def __init__(self, *args, **kwargs):
@@ -238,7 +239,7 @@ def test_factory_variants(name, expected_cls, setup_random_base_data, particular
         dataobj=dataobj,
         affine=affine,
         brainmask=brainmask,
-        motion_affines=motion_affines,
+        motion=motion,
         datahdr=datahdr,
     )
     _kwargs = {}
@@ -248,21 +249,21 @@ def test_factory_variants(name, expected_cls, setup_random_base_data, particular
                 dataobj,
                 affine,
                 brainmask,
-                motion_affines,
+                motion,
                 datahdr,
-                reference=np.zeros(dataobj.shape[:3]),
+                reference=np.zeros(dataobj.shape[1:]),
             )
         elif particular_case == "bzero":
             dataset = BaseDatasetBzero(
                 dataobj,
                 affine,
                 brainmask,
-                motion_affines,
+                motion,
                 datahdr,
-                bzero=np.zeros(dataobj.shape[:3]),
+                bzero=np.zeros(dataobj.shape[1:]),
             )
         elif particular_case == "predicted":
-            _kwargs = {"predicted": np.zeros(dataobj.shape[:3])}
+            _kwargs = {"predicted": np.zeros(dataobj.shape[1:])}
 
     model_instance = model.ModelFactory.init(name, dataset=dataset, **_kwargs)
     assert isinstance(model_instance, expected_cls)
@@ -326,20 +327,23 @@ def test_model_factory_valid_models(monkeypatch, model_name, expected_cls):
         DKIModel = DummyDMRIModel
         GQIModel = DummyDMRIModel
 
-    class DummyPET:
-        # Use a distinct DummyPETModel so we can explicitly verify the factory
-        # resolves to nifreeze.model.pet:PETModel (not to a dMRI model).
-        PETModel = DummyPETModel
-
     def dummy_import_module(name):
         imported_modules.append(name)
         if name == "nifreeze.model.dmri":
             return DummyDMRI
-        if name == "nifreeze.model.pet":
-            return DummyPET
         raise ImportError(f"Unexpected import: {name}")
 
+    # The PET branch uses a ``from ... import`` statement, so also track
+    # the module names passed to ``builtins.__import__``.
+    real_import = builtins.__import__
+
+    def tracking_import(name, *args, **kwargs):
+        imported_modules.append(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(model.pet, "BSplinePETModel", DummyPETModel)
     monkeypatch.setattr("importlib.import_module", dummy_import_module)
+    monkeypatch.setattr(builtins, "__import__", tracking_import)
     model_instance = model.ModelFactory.init(model_name, dataset=DummyDataset(), extra="value")
     assert model_instance.__class__ is expected_cls
     assert isinstance(model_instance._dataset, DummyDataset)
@@ -360,6 +364,25 @@ def test_model_factory_valid_models(monkeypatch, model_name, expected_cls):
         assert "nifreeze.model.pet" not in imported_modules, (
             "Factory should not import 'nifreeze.model.pet' when resolving dMRI models"
         )
+
+
+@pytest.mark.parametrize("name", ["pet", "PET"])
+def test_factory_pet_model(name, setup_random_pet_data):
+    """The factory resolves ``pet`` to :class:`~nifreeze.model.pet.BSplinePETModel`."""
+    from nifreeze.data.pet import PET
+
+    pet_dataobj, affine, brainmask_dataobj, _, midframe, total_duration = setup_random_pet_data
+    dataset = PET(
+        dataobj=pet_dataobj,
+        affine=affine,
+        brainmask=brainmask_dataobj,
+        midframe=midframe,
+        total_duration=total_duration,
+    )
+    model_instance = model.ModelFactory.init(name, dataset=dataset, n_ctrl=2, order=2)
+    assert isinstance(model_instance, model.BSplinePETModel)
+    assert model_instance._n_ctrl == 2
+    assert model_instance._order == 2
 
 
 @pytest.mark.parametrize("name", ["gp", "gpr", "gaussianprocess", "GP", "GaussianProcess"])
@@ -416,7 +439,7 @@ def test_gpmodel_fit_predict(setup_random_dwi_data):
     gp = model.dmri.GPModel(dwi, kernel_model="spherical")
     predicted = gp.fit_predict(0)
     assert predicted is not None
-    assert predicted.shape == dwi_dataobj.shape[:-1]
+    assert predicted.shape == dwi_dataobj.shape[1:]
     assert np.all(np.isfinite(predicted))
 
     # Single-fit: locks the fit (returns None), then predicts from the locked fit.
@@ -427,7 +450,7 @@ def test_gpmodel_fit_predict(setup_random_dwi_data):
     assert gp2._locked_fit is True
     predicted2 = gp2.fit_predict(0)
     assert predicted2 is not None
-    assert predicted2.shape == dwi_dataobj.shape[:-1]
+    assert predicted2.shape == dwi_dataobj.shape[1:]
 
 
 @pytest.mark.filterwarnings("ignore::sklearn.exceptions.ConvergenceWarning")
@@ -503,6 +526,13 @@ def test_model_capability_contract():
 
     # GP targets orientation data (kernel picks the concrete scheme).
     assert model.dmri.GPModel.applicable_schemes == frozenset({"single-shell", "multi-shell"})
+
+    # Closed-form LOVO models never see the held-out volume, so single-fit is genuine.
+    assert model.dmri.GPLOOModel.single_fit_is_canary is False
+    assert model.dmri.GPLOOModel.applicable_schemes == model.dmri.GPModel.applicable_schemes
+    assert model.dmri.GQIKRRModel.single_fit_is_canary is False
+    assert model.dmri.GQIKRRModel.excludes_b0 is True
+    assert "DSI" in model.dmri.GQIKRRModel.applicable_schemes
 
 
 def test_factory_initializations(datadir):

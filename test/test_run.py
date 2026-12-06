@@ -36,7 +36,8 @@ import nifreeze.cli.run as cli_run
         True,
     ],
 )
-@pytest.mark.filterwarnings("ignore:write_hmxfms is set to True")
+@pytest.mark.filterwarnings("ignore:write_estimates is set to True")
+@pytest.mark.filterwarnings("ignore:.*does not record the frame:UserWarning")  # GIN's file
 @pytest.mark.filterwarnings("error")
 def test_run_call(tmp_path, monkeypatch, write_hdf5):
     """Test the main function of the CLI."""
@@ -59,6 +60,11 @@ def test_run_call(tmp_path, monkeypatch, write_hdf5):
         str(input_file),
         "--models",
         "dti",
+        # GIN's file does not record it, and the default run needs it for GEM
+        "--phase-encoding",
+        "j",
+        "--debug-dir",
+        str(tmp_path / "debug"),
     ]
 
     if write_hdf5:
@@ -69,12 +75,14 @@ def test_run_call(tmp_path, monkeypatch, write_hdf5):
         out_filename = "dwi.nii.gz"
         with pytest.warns(
             UserWarning,
-            match="no motion affines were found",
+            match="no estimates were found",
         ):
             cli_run.main(argv)
 
     assert Path(tmp_path / out_filename).is_file()
-    if called["dataset"].motion_affines is not None:
+    assert called["kwargs"]["debug_dir"] == tmp_path / "debug"
+    assert called["kwargs"]["instant_update"] is True
+    if called["dataset"].motion is not None:
         assert Path(tmp_path / out_filename).is_file()
         out_bval_filename = Path(Path(input_file).name).stem + ".bval"
         out_bval_path: Path = Path(tmp_path) / out_bval_filename

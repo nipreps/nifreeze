@@ -64,6 +64,9 @@ class ModelFactory:
             ``"GaussianProcess"``) builds a
             :obj:`~nifreeze.model.dmri.GPModel`; pass ``kernel_model`` through
             ``kwargs`` to select the covariance.
+            ``"GP-LOO"`` (:obj:`~nifreeze.model.dmri.GPLOOModel`) and
+            ``"GQI-KRR"`` (:obj:`~nifreeze.model.dmri.GQIKRRModel`) predict
+            each held-out volume in closed form (see :mod:`nifreeze.model.lovo`).
 
         Return
         ------
@@ -90,12 +93,24 @@ class ModelFactory:
 
             return GPModel(kwargs.pop("dataset"), **kwargs)
 
-        if model.lower() in ("gqi", "dti", "dki", "pet"):
+        if model.lower() in ("gp-loo", "gploo"):
+            from nifreeze.model.dmri import GPLOOModel
+
+            return GPLOOModel(kwargs.pop("dataset"), **kwargs)
+
+        if model.lower() in ("gqi-krr", "gqikrr"):
+            from nifreeze.model.dmri import GQIKRRModel
+
+            return GQIKRRModel(kwargs.pop("dataset"), **kwargs)
+
+        if model.lower() == "pet":
+            from nifreeze.model.pet import BSplinePETModel
+
+            return BSplinePETModel(kwargs.pop("dataset"), **kwargs)
+        elif model.lower() in ("gqi", "dti", "dki"):
             from importlib import import_module
 
-            thismod = import_module(
-                f"nifreeze.model.{'pet' if model.lower() == 'pet' else 'dmri'}"
-            )
+            thismod = import_module("nifreeze.model.dmri")
             Model = getattr(thismod, f"{model.upper()}Model")
             return Model(kwargs.pop("dataset"), **kwargs)
 
@@ -163,6 +178,40 @@ class BaseModel(ABC):
         """
         return None
 
+    def update(self, index: int) -> None:
+        """
+        Refresh what the model holds about volume ``index`` after the dataset changed it.
+
+        The estimator calls this after writing a realigned volume (and b-vector)
+        into the dataset the model was built on. Models that read the dataset on
+        every fit need nothing; models that cache the data override this.
+
+        Parameters
+        ----------
+        index : :obj:`int`
+            The volume that changed.
+
+        """
+        return None
+
+    def set_dataset(self, dataset) -> None:
+        """
+        Read another version of the same volumes, such as the realigned view.
+
+        The estimator calls this on a model instance built on the dataset it
+        estimates, so that instances train on the realigned view as models given
+        by name do. Cached data are refreshed with :meth:`update`.
+
+        Parameters
+        ----------
+        dataset : :obj:`~nifreeze.data.base.BaseDataset`
+            A dataset with the same volumes, in the same order.
+
+        """
+        self._dataset = dataset
+        for index in range(len(dataset)):
+            self.update(index)
+
     def _warn_single_fit_canary(self) -> None:
         """Warn if single-fit for this model is only a self-consistency canary."""
         if self.single_fit_is_canary:
@@ -226,7 +275,7 @@ class ExpectationModel(BaseModel):
         if index is not None:
             index_mask[index] = False
             # Calculate the average
-            return avg_func(self._dataset[index_mask][0], axis=-1)
+            return avg_func(self._dataset[index_mask][0], axis=0)
 
-        self._locked_fit = avg_func(self._dataset[index_mask][0], axis=-1)
+        self._locked_fit = avg_func(self._dataset[index_mask][0], axis=0)
         return self._locked_fit
