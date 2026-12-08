@@ -115,13 +115,51 @@ jobs:
         fi
         python tools/fetch_gallery.py "${ARGS[@]}"
 
-    # The GEM page's animation of the corrections (21 MB) is kept on GIN;
-    # without it, the page links to it
+    # The GEM page's animation of the corrections (21 MB) is kept on GIN, which refuses
+    # anonymous HTTPS from GitHub's runners at times (HTTP 403). Runs on nipreps/nifreeze
+    # read it over SSH with the read-only GIN_SSH_KEY; pull requests from forks get no
+    # secrets and try HTTPS. Failing GIN, the copy the site already has is used, so that
+    # a deploy keeps it; without any, the page links to GIN.
     - name: Fetch the corrections animation
+      env:
+        GIN_SSH_KEY: ${{ secrets.GIN_SSH_KEY }}
+        GIN_HOST_KEY: >-
+          gin.g-node.org ssh-ed25519
+          AAAAC3NzaC1lZDI1NTE5AAAAIPaM8/WkCBR2wIcGgVgDzmA37qKGp+c+6zjlFSS14EVZ
+        ANIMATION: docs/corrections-phantom.svg
+        TARGET: docs/_static/gem/corrections-phantom.svg
+        DEPLOYED: https://www.nipreps.org/nifreeze/main/_static/gem/corrections-phantom.svg
       run: |
-        curl -fsSL --retry 3 -o docs/_static/gem/corrections-phantom.svg \
-          https://gin.g-node.org/nipreps-data/tests-nifreeze/raw/master/docs/corrections-phantom.svg \
-          || echo "::warning::The corrections animation could not be fetched from GIN"
+        retry() {
+          for attempt in 1 2 3; do
+            "$@" && [[ "$( head -c 200 "$TARGET" )" == *"<svg"* ]] && return 0
+            if (( attempt < 3 )); then sleep $(( attempt * 20 )); fi
+          done
+          rm -f "$TARGET"
+          return 1
+        }
+        over_ssh() {
+          git archive --remote=git@gin.g-node.org:/nipreps-data/tests-nifreeze.git \
+            master "$ANIMATION" | tar -xO "$ANIMATION" > "$TARGET"
+        }
+        if [[ -n "${GIN_SSH_KEY}" ]]; then
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${GIN_SSH_KEY}" > ~/.ssh/gin
+          chmod 600 ~/.ssh/gin
+          echo "${GIN_HOST_KEY}" >> ~/.ssh/known_hosts
+          printf 'Host gin.g-node.org\n  User git\n  IdentityFile ~/.ssh/gin\n  IdentitiesOnly yes\n  BatchMode yes\n' \
+            >> ~/.ssh/config
+          retry over_ssh && exit 0
+          echo "::warning title=Animation::GIN refused the animation over SSH"
+        fi
+        retry curl -fsSL -o "$TARGET" \
+          "https://gin.g-node.org/nipreps-data/tests-nifreeze/raw/master/$ANIMATION" && exit 0
+        if retry curl -fsSL -o "$TARGET" "$DEPLOYED"; then
+          echo "::warning title=Animation::GIN refused the animation; the site's copy is used"
+          exit 0
+        fi
+        echo "::warning title=Animation::The animation could not be fetched; the page links to GIN"
 
     - name: Build docs
       run: |
