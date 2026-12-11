@@ -42,7 +42,7 @@ FRAME_TIME_START_KEY = "FrameTimesStart"
 
 def from_nii(
     filename: Path | str,
-    temporal_file: Path | str,
+    timing_file: Path | str,
     brainmask_file: Path | str | None = None,
 ) -> PET:
     """
@@ -52,7 +52,7 @@ def from_nii(
     ----------
     filename : :obj:`os.pathlike`
         The NIfTI file.
-    temporal_file : :obj:`os.pathlike`
+    timing_file : :obj:`os.pathlike`
         A JSON file containing temporal data. It must at least contain
         ``FrameTimesStart`` data.
     brainmask_file : :obj:`os.pathlike`, optional
@@ -80,7 +80,7 @@ def from_nii(
     img.uncache()  # drop nibabel's cached copy of the volumes-last array
 
     # 2) Load the temporal data
-    with open(temporal_file, "r") as f:
+    with open(timing_file, "r") as f:
         temporal_attrs = json.load(f)
 
     frame_time = temporal_attrs.get(FRAME_TIME_START_KEY, None)

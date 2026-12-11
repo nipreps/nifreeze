@@ -402,7 +402,7 @@ def parse_args(
         extra_kwargs["b0_file"] = args.b0_file
 
     if args.timing_file:
-        extra_kwargs["temporal_file"] = args.timing_file
+        extra_kwargs["timing_file"] = args.timing_file
 
     model_kwargs = {}
 
