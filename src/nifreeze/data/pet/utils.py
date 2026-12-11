@@ -20,7 +20,7 @@
 #
 #     https://www.nipreps.org/community/licensing/
 #
-"""Utilities for handling PET temporal and activity attributes."""
+"""Utilities for handling PET timing and activity attributes."""
 
 from collections.abc import Callable
 from typing import Tuple
@@ -28,8 +28,8 @@ from typing import Tuple
 import numpy as np
 
 
-def compute_temporal_markers(frame_time: np.ndarray) -> Tuple[np.ndarray, float]:
-    """Compute the frame temporal markers from the frame time values.
+def compute_timing_markers(frame_time: np.ndarray) -> Tuple[np.ndarray, float]:
+    """Compute the frame timing markers from the frame time values.
 
     Computes the midframe times and the total duration following the principles
     detailed below.
