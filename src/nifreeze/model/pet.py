@@ -196,12 +196,12 @@ class BSplinePETModel(BasePETModel):
         ----------
         n_ctrl : :obj:`int`, optional
             Number of internal B-Spline control points that determine the
-            flexibility of the temporal fit. Given a hold-out index,
+            flexibility of the timing fit. Given a hold-out index,
             all frames except the held-out one are used in a least-squares fit
             against the B-spline basis.
             ``n_ctrl`` sets the number of degrees of freedom of that basis.
             Fewer control points produce a smoother approximation; more control
-            points allow the curve to track finer temporal detail.
+            points allow the curve to track finer timing detail.
             Boundary knots (``order + 1`` at each end) are added
             automatically to ensure proper edge behavior.
         order : :obj:`int`, optional

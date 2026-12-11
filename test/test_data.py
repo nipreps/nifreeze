@@ -307,10 +307,10 @@ def test_load_pet_from_nii(monkeypatch, tmp_path):
     nb.save(img, fname)
     nb.save(mask_img, mask)
 
-    temporal_fname = tmp_path / "temporal.json"
-    temporal_data = {"frame_time": np.ones(4).tolist()}
-    with temporal_fname.open("w", encoding="utf-8") as f:
-        json.dump(temporal_data, f, ensure_ascii=False, indent=2, sort_keys=True)
+    timing_fname = tmp_path / "timing.json"
+    timing_data = {"frame_time": np.ones(4).tolist()}
+    with timing_fname.open("w", encoding="utf-8") as f:
+        json.dump(timing_data, f, ensure_ascii=False, indent=2, sort_keys=True)
 
     called = {}
     sentinel = object()
@@ -323,7 +323,7 @@ def test_load_pet_from_nii(monkeypatch, tmp_path):
 
     monkeypatch.setattr(pet, "from_nii", dummy_from_nii)
 
-    retval = data.load(fname, brainmask_file=mask, timing_file=temporal_fname)
+    retval = data.load(fname, brainmask_file=mask, timing_file=timing_fname)
 
     assert retval is sentinel
     assert called["filename"] == fname

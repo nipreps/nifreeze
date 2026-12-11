@@ -42,13 +42,13 @@ from nifreeze.data.pet.base import (
     ATTRIBUTE_VOLUME_DIMENSIONALITY_MISMATCH_ERROR_MSG,
     PET,
     SCALAR_ATTRIBUTE_ERROR_MSG,
-    TEMPORAL_ATTRIBUTE_INCONSISTENCY_ERROR_MSG,
+    TIMING_ATTRIBUTE_INCONSISTENCY_ERROR_MSG,
     format_array_like,
     format_scalar_like,
     validate_1d_array,
 )
-from nifreeze.data.pet.io import FRAME_TIME_START_KEY, TEMPORAL_FILE_KEY_ERROR_MSG, from_nii
-from nifreeze.data.pet.utils import compute_temporal_markers, compute_uptake_statistic
+from nifreeze.data.pet.io import FRAME_TIME_START_KEY, TIMING_FILE_KEY_ERROR_MSG, from_nii
+from nifreeze.data.pet.utils import compute_timing_markers, compute_uptake_statistic
 from nifreeze.utils.ndimage import load_api
 
 
@@ -63,16 +63,16 @@ def _pet_data_to_nifti(pet_dataobj, affine, brainmask_dataobj):
 def _serialize_pet_data(pet, brainmask, frame_time, _tmp_path):
     pet_fname = _tmp_path / "pet.nii.gz"
     brainmask_fname = _tmp_path / "brainmask.nii.gz"
-    temporal_fname = _tmp_path / "temporal.json"
+    timing_fname = _tmp_path / "timing.json"
 
     nb.save(pet, pet_fname)
     nb.save(brainmask, brainmask_fname)
 
-    temporal_data = {FRAME_TIME_START_KEY: frame_time.tolist()}
-    with temporal_fname.open("w", encoding="utf-8") as f:
-        json.dump(temporal_data, f, ensure_ascii=False, indent=2, sort_keys=True)
+    timing_data = {FRAME_TIME_START_KEY: frame_time.tolist()}
+    with timing_fname.open("w", encoding="utf-8") as f:
+        json.dump(timing_data, f, ensure_ascii=False, indent=2, sort_keys=True)
 
-    return pet_fname, brainmask_fname, temporal_fname
+    return pet_fname, brainmask_fname, timing_fname
 
 
 @pytest.fixture
@@ -341,7 +341,7 @@ def test_pet_instantiation_attribute_inconsistency_error(
 
     with pytest.raises(
         ValueError,
-        match=TEMPORAL_ATTRIBUTE_INCONSISTENCY_ERROR_MSG.format(
+        match=TIMING_ATTRIBUTE_INCONSISTENCY_ERROR_MSG.format(
             total_duration=total_duration, last_midframe=midframe[-1]
         ),
     ):
@@ -355,10 +355,10 @@ def test_pet_instantiation_attribute_inconsistency_error(
         ([0.0, 5.0, 9.0, 12.0], [2.5, 7.0, 10.5, 13.5], 15.0),
     ],
 )
-def test_compute_temporal_markers(frame_time, expected_midframe, expected_total_duration):
+def test_compute_timing_markers(frame_time, expected_midframe, expected_total_duration):
     frame_time = np.array(frame_time)
     expected_midframe = np.array(expected_midframe)
-    midframe, total_duration = compute_temporal_markers(frame_time)
+    midframe, total_duration = compute_timing_markers(frame_time)
     np.testing.assert_allclose(midframe, expected_midframe)
     assert np.isclose(total_duration, expected_total_duration)
 
@@ -384,22 +384,22 @@ def test_from_nii_errors(tmp_path, setup_random_pet_data):
 
     pet_fname = tmp_path / "pet.nii.gz"
     brainmask_fname = tmp_path / "brainmask.nii.gz"
-    temporal_fname = tmp_path / "temporal.json"
+    timing_fname = tmp_path / "timing.json"
 
     nb.save(pet, pet_fname)
     nb.save(brainmask, brainmask_fname)
 
     # Check frame time
-    temporal_data = {"any_key": frame_time.tolist()}
-    with temporal_fname.open("w", encoding="utf-8") as f:
-        json.dump(temporal_data, f, ensure_ascii=False, indent=2, sort_keys=True)
+    timing_data = {"any_key": frame_time.tolist()}
+    with timing_fname.open("w", encoding="utf-8") as f:
+        json.dump(timing_data, f, ensure_ascii=False, indent=2, sort_keys=True)
 
     with pytest.raises(
-        RuntimeError, match=TEMPORAL_FILE_KEY_ERROR_MSG.format(key=FRAME_TIME_START_KEY)
+        RuntimeError, match=TIMING_FILE_KEY_ERROR_MSG.format(key=FRAME_TIME_START_KEY)
     ):
         from_nii(
             pet_fname,
-            temporal_fname,
+            timing_fname,
             brainmask_file=brainmask_fname,
         )
 
@@ -415,12 +415,12 @@ def test_from_nii(tmp_path, setup_random_pet_data):
 
     pet, brainmask = _pet_data_to_nifti(pet_dataobj, affine, brainmask_dataobj.astype(np.uint8))
 
-    pet_fname, brainmask_fname, temporal_fname = _serialize_pet_data(
+    pet_fname, brainmask_fname, timing_fname = _serialize_pet_data(
         pet, brainmask, frame_time, tmp_path
     )
 
     # Read back using public API
-    pet_obj_from_nii = from_nii(pet_fname, temporal_fname, brainmask_file=brainmask_fname)
+    pet_obj_from_nii = from_nii(pet_fname, timing_fname, brainmask_file=brainmask_fname)
 
     assert isinstance(pet_obj_from_nii, PET)
 
@@ -485,10 +485,10 @@ def test_round_trip(tmp_path, setup_random_pet_data):
 
     pet, brainmask = _pet_data_to_nifti(pet_dataobj, affine, brainmask_dataobj.astype(np.uint8))
 
-    pet_fname, _, temporal_fname = _serialize_pet_data(pet, brainmask, frame_time, tmp_path)
+    pet_fname, _, timing_fname = _serialize_pet_data(pet, brainmask, frame_time, tmp_path)
 
     img = load_api(pet_fname, nb.Nifti1Image)
-    pet_obj = from_nii(pet_fname, temporal_fname)
+    pet_obj = from_nii(pet_fname, timing_fname)
     out_fname = tmp_path / "random_pet_out.nii.gz"
     pet_obj.to_nifti(out_fname)
     assert out_fname.exists()
@@ -506,12 +506,12 @@ def test_equality_operator(tmp_path, setup_random_pet_data):
 
     pet, brainmask = _pet_data_to_nifti(pet_dataobj, affine, brainmask_dataobj.astype(np.uint8))
 
-    pet_fname, brainmask_fname, temporal_fname = _serialize_pet_data(
+    pet_fname, brainmask_fname, timing_fname = _serialize_pet_data(
         pet, brainmask, frame_time, tmp_path
     )
 
     # Read back using public API
-    pet_obj_from_nii = from_nii(pet_fname, temporal_fname, brainmask_file=brainmask_fname)
+    pet_obj_from_nii = from_nii(pet_fname, timing_fname, brainmask_file=brainmask_fname)
 
     # Direct instantiation with the same arrays
     pet_obj_direct = PET(
@@ -637,11 +637,11 @@ def test_pet_load(tmp_path, setup_random_pet_data):
         total_duration=total_duration,
     )
 
-    pet_fname, brainmask_fname, temporal_fname = _serialize_pet_data(
+    pet_fname, brainmask_fname, timing_fname = _serialize_pet_data(
         pet, brainmask, frame_time, tmp_path
     )
 
-    pet_from_nii_kwargs = {"timing_file": temporal_fname}
+    pet_from_nii_kwargs = {"timing_file": timing_fname}
 
     pet_obj_load = nifreeze_load(pet_fname, brainmask_fname, **pet_from_nii_kwargs)
 
