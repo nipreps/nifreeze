@@ -323,9 +323,9 @@ def test_load_pet_from_nii(monkeypatch, tmp_path):
 
     monkeypatch.setattr(pet, "from_nii", dummy_from_nii)
 
-    retval = data.load(fname, brainmask_file=mask, temporal_file=temporal_fname)
+    retval = data.load(fname, brainmask_file=mask, timing_file=temporal_fname)
 
     assert retval is sentinel
     assert called["filename"] == fname
     assert called["brainmask_file"] == mask
-    assert "temporal_file" in called["kwargs"]
+    assert "timing_file" in called["kwargs"]

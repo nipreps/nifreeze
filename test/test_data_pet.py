@@ -641,7 +641,7 @@ def test_pet_load(tmp_path, setup_random_pet_data):
         pet, brainmask, frame_time, tmp_path
     )
 
-    pet_from_nii_kwargs = {"temporal_file": temporal_fname}
+    pet_from_nii_kwargs = {"timing_file": temporal_fname}
 
     pet_obj_load = nifreeze_load(pet_fname, brainmask_fname, **pet_from_nii_kwargs)
 

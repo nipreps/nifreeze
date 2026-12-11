@@ -397,7 +397,7 @@ def test_parser_pet_timing_file(tmp_path):
         [str(input_file), "--models", "pet", "--timing-file", str(timing_file)]
     )
     assert args.models == ["pet"]
-    assert extra_kwargs["temporal_file"] == timing_file
+    assert extra_kwargs["timing_file"] == timing_file
     assert estimator_kwargs["pet"] == {"single_fit": False}
 
 
