@@ -175,13 +175,18 @@ class BasePETModel(BaseModel, ABC):
 
 
 class BSplinePETModel(BasePETModel):
-    """A PET imaging realignment model based on B-Spline approximation."""
+    """A PET imaging realignment model based on B-Spline approximation.
+
+    The model fits B-Spline coefficients to the frame-wise signal samples
+    using least squares. It is an approximation, not an interpolant constrained
+    to pass through every frame, so even a locked fit on all frames is not
+    expected to reproduce each input frame exactly.
+    """
 
     __slots__ = {
         "_t": "B-Spline knot time-coordinates",
         "_order": "B-Spline order",
         "_n_ctrl": "Number of B-Spline control points",
-        "_coefficients": "Cached B-Spline coefficients for a locked fit",
     }
 
     def __init__(
@@ -226,10 +231,15 @@ class BSplinePETModel(BasePETModel):
         # Time-coordinates of the B-Spline knots
         self._t = _build_bspline_knots(self._dataset.midframe, self._n_ctrl, self._order)
 
-        self._coefficients = None
-
     def fit_predict(self, index: int | None = None, **kwargs) -> Union[np.ndarray, None]:
-        """Return the corrected volume using B-spline interpolation.
+        """Return the corrected volume using B-spline approximation.
+
+        In Leave-One-Volume-Out (LOVO) mode (``index`` is an integer), the model
+        fits on all frames except ``index`` and predicts the held-out frame.
+        In single-fit mode (``index is None``), the model fits once on all
+        frames, locks the fit (``_locked_fit = True``), and returns ``None``
+        so subsequent ``fit_predict(index=<int>)`` calls reuse the fit without
+        refitting.
 
         Predictions for times earlier than the configured start time will return
         the prediction for the start time.
@@ -237,68 +247,71 @@ class BSplinePETModel(BasePETModel):
 
         n_jobs = kwargs.pop("n_jobs", min(cpu_count() or 1, 8))
 
-        # Generate a time mask for the frames to fit
-        x_mask = np.ones(len(self._dataset), dtype=bool)
-        if self._locked_fit is None:
+        # If a single-fit has already locked the model, reuse the stored
+        # coefficients directly from _locked_fit instead of refitting.
+        if self._locked_fit is not None:
+            # A repeated request to lock (index=None) an already locked fit
+            # produces no prediction
             if index is None:
-                self._locked_fit = True
-            else:
-                # First call in LOVO mode: initialize as unlocked
-                self._locked_fit = False
-                x_mask[index] = False
-        elif index is None:
-            return None
-        elif self._locked_fit:
-            # Already fit on all frames; for held-out prediction keep full-fit mask
-            pass
+                return None
+            coefficients = self._locked_fit
         else:
-            # Unlocked LOVO mode
-            x_mask[index] = False
+            # Generate a time mask for the frames to fit: start with all frames included;
+            # in LOVO mode, mask out the held-out frame
+            x_mask = np.ones(len(self._dataset), dtype=bool)
+            if index is not None:
+                x_mask[index] = False
 
-        x = self._dataset.midframe[x_mask].tolist()
+            # Mid-frame times for the training frames
+            x = self._dataset.midframe[x_mask].tolist()
 
-        # A.shape = (T, K - 4); t= n. timepoints, K= n. knots (with padding)
-        A = BSpline.design_matrix(x, t=self._t, k=self._order, extrapolate=False)
+            # A_fit.shape = (T, K - order - 1)
+            # where t = /n_timepoints (frames), K = n_knots (with padding), so (T, K - 4)
+            A_fit = BSpline.design_matrix(x, t=self._t, k=self._order, extrapolate=False)
 
-        # Get data as 2D array (timepoints x voxels)
-        data = (
-            self._dataset.dataobj.reshape((len(self._dataset), -1))
-            if self._dataset.brainmask is None
-            else self._dataset.dataobj[:, self._dataset.brainmask]
-        )
+            # Get data as 2D array (n_timepoints x n_voxels)
+            data = (
+                self._dataset.dataobj.reshape((len(self._dataset), -1))
+                if self._dataset.brainmask is None
+                else self._dataset.dataobj[:, self._dataset.brainmask]
+            )
 
-        if self._coefficients is None:
+            # Perform a least-squares approximation
             X = la.lstsq(
-                A.toarray().astype("float64"),
+                A_fit.toarray().astype("float64"),
                 data[x_mask].astype("float64"),
                 cond=None,
                 lapack_driver="gelsd",
             )
-            coefficients = X[0].T.astype("float32")
-            if self._locked_fit:
-                self._coefficients = coefficients
-        else:
-            coefficients = self._coefficients
+            coefficients = X[0].T.astype("float32")  # (n_voxels, n_coeffs)
 
-        # Generate an interpolation time mask
-        interp_mask = np.zeros(len(self._dataset), dtype=bool)
-        interp_index = index if index is not None else slice(0, len(interp_mask))
-        interp_mask[interp_index] = True
+            # In single-fit mode (index=None), lock the fit by storing the
+            # coefficients in _locked_fit and return None (no single-frame prediction)
+            if index is None:
+                self._locked_fit = coefficients
+                return None
 
-        A = BSpline.design_matrix(
-            self._dataset.midframe[interp_mask], self._t, k=self._order, extrapolate=False
+        # Evaluate the B-spline basis at the target frame's midframe time
+        A_pred = BSpline.design_matrix(
+            [self._dataset.midframe[index]], self._t, k=self._order, extrapolate=False
         )
 
-        # A is T (num. timepoints) x C (num. coeff)
-        # coefficients is V (num. voxels) x C (num. coeff)
-        predicted = np.squeeze(A @ coefficients.T).T
+        # Multiply basis row (1, n_coeffs) by voxel coefficients (n_voxels, n_coeffs).T
+        # to get a 1D prediction vector over the fitted voxels
+        # A is T (n_timepoints) x C (n_coeffs)
+        # coefficients is V (n_voxels) x C (n_coeffs)
+        predicted = np.asarray(
+            np.squeeze(A_pred @ coefficients.T), dtype=self._dataset.dataobj.dtype
+        )
 
         brainmask = self._dataset.brainmask
         datashape = self._dataset.shape3d
 
+        # Without a brainmask, 'predicted' covers all voxels in row-major order
         if brainmask is None:
             return predicted.reshape(datashape)
 
+        # With a brainmask, map predictions back into a zero-filled 3D volume
         retval = np.zeros(datashape, dtype=self._dataset.dataobj.dtype)
         retval[brainmask] = predicted
         return retval
