@@ -168,7 +168,7 @@ jobs:
             data-v2-
       - name: Install tox
         run: |
-          uv tool install --with=tox-uv --with=tox-gh-actions tox
+          uv tool install tox --with=tox-uv,tox-gh
       - name: Show tox config
         run: tox c
       - name: Restore or simulate the phantom
@@ -211,7 +211,7 @@ jobs:
         with:
           python-version: 3.13
       - name: Install tox
-        run: uv tool install tox --with=tox-uv
+        run: uv tool install tox --with=tox-uv,tox-gh
       - name: Show tox config
         run: tox c
       - name: Show tox config (this call)

@@ -294,3 +294,188 @@ exclude_lines = [
 ignore-words-list = "nd,mapp,reson"
 skip = """
 ./.git,./docs/edd/gallery,*.pdf,*.svg,*.min.js,*.ipynb"""
+
+[tool.tox]
+requires = ["tox>=4"]
+env_list = [
+  { product = [["py313", "py314", "py315"], ["latest", "min"]] },
+  "notebooks",
+]
+skip_missing_interpreters = true
+
+[tool.tox.labels]
+test = [
+  "py313-latest",
+  "py313-min",
+  "py314-latest",
+  "py314-min",
+  "py315-latest",
+  "py315-min",
+]
+notebooks = ["notebooks"]
+gallery = ["gallery"]
+docs = ["docs"]
+check = ["typecheck", "spellcheck", "build", "build-strict"]
+pre-release = ["build", "build-strict"]
+release = ["publish"]
+
+[tool.tox.gh.python]
+"3.13" = ["py313-latest", "py313-min"]
+"3.14" = ["py314-latest", "py314-min"]
+"3.15" = ["py315-latest", "py315-min"]
+
+[tool.tox.env_run_base]
+description = "Pytest with coverage"
+pass_env = [
+  # getpass.getuser() sources for Windows:
+  "LOGNAME",
+  "USER",
+  "LNAME",
+  "USERNAME",
+  # Pass user color preferences through
+  "PY_COLORS",
+  "FORCE_COLOR",
+  "NO_COLOR",
+  "CLICOLOR",
+  "CLICOLOR_FORCE",
+  "CURBRANCH",
+  "GITHUB_ACTIONS",
+  "TEST_DATA_HOME",
+  "TEST_OUTPUT_DIR",
+  "TEST_WORK_DIR",
+  "DIPY_HOME",
+  "NIFREEZE_PHANTOMS",
+  "PYTHONHASHSEED",
+  "PYTEST_ADDOPTS",
+  "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS",
+  "PATH",
+  "NIFREEZE_WERRORS",
+]
+extras = ["test"]
+commands = [
+  [
+    "pytest",
+    "-sv",
+    "--doctest-modules",
+    "--cov",
+    "nifreeze",
+    "--cov-report",
+    "xml",
+    "--durations=25",
+    "--junitxml=test-results.xml",
+    "-v",
+    "src",
+    "test",
+    { replace = "posargs", default = ["-n", "auto"], extend = true },
+  ],
+]
+
+[tool.tox.env."*-min"]
+description = "Pytest with coverage, at the lowest versions the dependencies allow"
+uv_resolution = "lowest-direct"
+
+[tool.tox.env.notebooks]
+description = "Run notebooks"
+pass_env = [
+  # getpass.getuser() sources for Windows:
+  "LOGNAME",
+  "USER",
+  "LNAME",
+  "USERNAME",
+  # Pass user color preferences through
+  "PY_COLORS",
+  "FORCE_COLOR",
+  "NO_COLOR",
+  "CLICOLOR",
+  "CLICOLOR_FORCE",
+  "CURBRANCH",
+  "GITHUB_ACTIONS",
+  "TEST_DATA_HOME",
+  "TEST_OUTPUT_DIR",
+  "TEST_WORK_DIR",
+  "PYTHONHASHSEED",
+  "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS",
+  "PATH",
+]
+extras = ["test", "notebooks"]
+# command pytest --nbmake docs/notebooks/*.ipynb
+# not working due to https://github.com/tox-dev/tox/issues/1571
+commands = [["python", "{toxinidir}/tools/run_notebooks.py"]]
+
+[tool.tox.env.gallery]
+description = "Generate the prediction gallery (coverage manifest + executed notebooks)"
+pass_env = [
+  "LOGNAME",
+  "USER",
+  "LNAME",
+  "USERNAME",
+  "PY_COLORS",
+  "FORCE_COLOR",
+  "NO_COLOR",
+  "CLICOLOR",
+  "CLICOLOR_FORCE",
+  "CURBRANCH",
+  "GITHUB_ACTIONS",
+  "DIPY_HOME",
+  "NIFREEZE_GALLERY_DATA",
+  "NIFREEZE_GALLERY_OUT",
+  "PYTHONHASHSEED",
+  "PATH",
+]
+extras = ["gallery"]
+commands = [["python", "{toxinidir}/tools/run_gallery.py"]]
+
+[tool.tox.env.docs]
+description = "Build documentation site"
+allowlist_externals = ["make"]
+pass_env = [
+  { replace = "ref", of = ["env_run_base", "pass_env"], extend = true },
+  "HOME",
+]
+extras = ["doc"]
+commands = [
+  [
+    "make",
+    "-C",
+    "docs/",
+    "SPHINXOPTS=-W -v",
+    "BUILDDIR={env:HOME}/docs",
+    "OUTDIR={env:CURBRANCH:html}",
+    "html",
+  ],
+]
+
+[tool.tox.env.typecheck]
+description = "Run mypy type checking"
+deps = ["mypy", "microsoft-python-type-stubs @ git+https://github.com/microsoft/python-type-stubs.git"]
+extras = ["types"]
+commands = [["mypy", "."]]
+
+[tool.tox.env.spellcheck]
+description = "Check spelling"
+deps = ["codespell[toml]"]
+skip_install = true
+commands = [["codespell", ".", { replace = "posargs", extend = true }]]
+
+[tool.tox.env.build]
+deps = ["build", "twine"]
+skip_install = true
+commands = [
+  ["python", "-m", "build"],
+  ["python", "-m", "twine", "check", "dist/*"],
+]
+
+[tool.tox.env.build-strict]
+deps = ["build", "twine"]
+skip_install = true
+set_env = { PYTHONWARNINGS = "error" }
+commands = [
+  ["python", "-m", "build"],
+  ["python", "-m", "twine", "check", "dist/*"],
+]
+
+[tool.tox.env.publish]
+depends = ["build"]
+deps = ["twine"]
+skip_install = true
+commands = [["python", "-m", "twine", "upload", "dist/*"]]
