@@ -1293,8 +1293,8 @@ requires-dist = [
     { name = "types-tqdm", marker = "extra == 'all'", specifier = ">=4.67.0.20241119" },
     { name = "types-tqdm", marker = "extra == 'types'", specifier = ">=4.67.0.20241119" },
     { name = "typing-extensions", specifier = ">=4.13.0" },
-    { name = "virtualenv", marker = "extra == 'all'", specifier = "==20.38.0" },
-    { name = "virtualenv", marker = "extra == 'benchmark'", specifier = "==20.38.0" },
+    { name = "virtualenv", marker = "extra == 'all'", specifier = "==21.14.9" },
+    { name = "virtualenv", marker = "extra == 'benchmark'", specifier = "==21.14.9" },
 ]
 provides-extras = ["all", "antsopt", "benchmark", "dev", "doc", "docs", "gallery", "notebooks", "plotting", "resmon", "test", "tests", "types"]
 
