@@ -182,7 +182,7 @@ jobs:
           PYTEST_ADDOPTS: ${{ !(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '-m "not e2e and not slow"' || '' }}
         run: |
           export PATH=$ANTSPATH:$PATH
-          tox -v --exit-and-dump-after 1200
+          tox -r -v --exit-and-dump-after 1200
       - name: Upload test artifacts
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
@@ -217,4 +217,4 @@ jobs:
       - name: Show tox config (this call)
         run: tox c -e ${{ matrix.check }}
       - name: Run check
-        run: tox -e ${{ matrix.check }}
+        run: tox -r -e ${{ matrix.check }}
