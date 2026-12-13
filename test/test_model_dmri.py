@@ -991,9 +991,10 @@ def test_dki_model_fit(multi_shell_test_data, index, ignore_bzero, use_mask):
     dkimodel_dp = dki.DiffusionKurtosisModel(gtab_loo)
     dkifit_dp = dkimodel_dp.fit(data=data[..., idxmask], mask=data_mask)
 
-    assert _compare_instance_attributes(
-        dkimodel_nf._models[0].fit_array[0], dkifit_dp.fit_array[0][0][0]
-    )
+    fits_nf = dkimodel_nf._models[0].fit_array
+    fits_dp = dkifit_dp.fit_array[data_mask]
+    assert len(fits_nf) == len(fits_dp)
+    assert all(_compare_instance_attributes(nf, dp) for nf, dp in zip(fits_nf, fits_dp))
 
 
 @pytest.mark.parametrize(
@@ -1091,7 +1092,7 @@ def test_dki_model_predict(multi_shell_test_data, index, ignore_bzero, use_mask)
     dkifit_dp = dkimodel_dp.fit(data=data[..., idxmask], mask=data_mask)
 
     if index is not None:
-        predicted_dp = dkifit_dp.predict(gtab[~gtab.b0s_mask][index], S0=S0)
+        predicted_dp = dkifit_dp.predict(gtab[~gtab.b0s_mask][index]) * S0[..., np.newaxis]
 
         # Mask the DIPY prediction
         # ToDo
