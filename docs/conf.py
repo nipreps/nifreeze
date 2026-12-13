@@ -7,6 +7,8 @@ http://www.sphinx-doc.org/en/master/config
 
 """
 
+from __future__ import annotations
+
 import os
 import sys
 from pathlib import Path
@@ -315,22 +317,181 @@ intersphinx_mapping = {
 }
 
 # -- Special functions -------------------------------------------------------
+import ast
 import inspect
+import textwrap
+
+from sphinx.ext.autodoc import AttributeDocumenter, DataDocumenter
+
+# Sphinx 9 uses a new autodoc implementation; custom documenters require
+# the legacy implementation. Sphinx 7.4 ignores this setting.
+autodoc_use_legacy_class_based = True
+
+
+def _source_tree(obj):
+    """Parse an object's source, or return None if it is unavailable."""
+    try:
+        return ast.parse(textwrap.dedent(inspect.getsource(obj)))
+    except (OSError, TypeError, SyntaxError):
+        return None
+
+
+def _assignment_expression(parent, name):
+    """Find a direct assignment to a module or class attribute."""
+    tree = _source_tree(parent)
+    if tree is None:
+        return None
+
+    body = tree.body
+    if inspect.isclass(parent):
+        class_node = next(
+            (node for node in body if isinstance(node, ast.ClassDef)),
+            None,
+        )
+        if class_node is None:
+            return None
+        body = class_node.body
+
+    matches = []
+    for node in body:
+        if isinstance(node, ast.Assign):
+            # Handle both `name = expression` and `a = name = expression`.
+            if any(isinstance(target, ast.Name) and target.id == name for target in node.targets):
+                matches.append(node.value)
+        elif isinstance(node, ast.AnnAssign):
+            # Handle `name: type = expression`.
+            if isinstance(node.target, ast.Name) and node.target.id == name:
+                if node.value is not None:
+                    matches.append(node.value)
+
+    # Multiple assignments are ambiguous; retain Sphinx's runtime value.
+    return ast.unparse(matches[0]) if len(matches) == 1 else None
+
+
+def _source_value_line(line: str, expression: str | None) -> str:
+    """Replace a generated value with its source expression."""
+    if line.startswith("   :value: ") and expression is not None:
+        return f"   :value: {expression}"
+    return line
+
+
+class SourceDataDocumenter(DataDocumenter):
+    """Display source expressions for module-level data."""
+
+    _source_value: str | None = None
+
+    def add_directive_header(self, sig: str) -> None:
+        self._source_value = _assignment_expression(self.parent, self.objpath[-1])
+        try:
+            super().add_directive_header(sig)
+        finally:
+            self._source_value = None
+
+    def add_line(self, line: str, source: str, *lineno: int) -> None:
+        super().add_line(_source_value_line(line, self._source_value), source, *lineno)
+
+
+class SourceAttributeDocumenter(AttributeDocumenter):
+    """Display source expressions for class attributes."""
+
+    _source_value: str | None = None
+
+    def add_directive_header(self, sig: str) -> None:
+        self._source_value = _assignment_expression(self.parent, self.objpath[-1])
+        try:
+            super().add_directive_header(sig)
+        finally:
+            self._source_value = None
+
+    def add_line(self, line: str, source: str, *lineno: int) -> None:
+        super().add_line(_source_value_line(line, self._source_value), source, *lineno)
+
+
+class _SourceExpression:
+    """Make inspect.Signature render an expression without quoting it."""
+
+    def __init__(self, expression):
+        self.expression = expression
+
+    def __repr__(self):
+        return self.expression
+
+
+def _source_defaults(obj):
+    """Map parameter names to default expressions from the function source."""
+    tree = _source_tree(inspect.unwrap(obj))
+    if tree is None:
+        return {}
+
+    function = next(
+        (node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))),
+        None,
+    )
+    if function is None:
+        return {}
+
+    args = function.args
+    positional = args.posonlyargs + args.args
+
+    # Positional defaults correspond to the trailing positional parameters.
+    defaults = {
+        arg.arg: ast.unparse(default)
+        for arg, default in zip(
+            positional[len(positional) - len(args.defaults) :],
+            args.defaults,
+        )
+    }
+
+    # Keyword-only defaults align one-to-one; None means no default.
+    defaults.update(
+        (arg.arg, ast.unparse(default))
+        for arg, default in zip(args.kwonlyargs, args.kw_defaults)
+        if default is not None
+    )
+    return defaults
+
+
+def _register_source_documenters(app, config):
+    """Override autodoc's documenters after they have been registered."""
+    app.add_autodocumenter(SourceDataDocumenter, override=True)
+    app.add_autodocumenter(SourceAttributeDocumenter, override=True)
 
 
 def autodoc_process_signature(app, what, name, obj, options, signature, return_annotation):
-    """Replace the class signature by the signature from cls.__init__"""
+    """Render class signatures and default expressions from source."""
 
-    # ``None`` leaves the signature as it is. Sphinx 9 fails on a replacement for an
-    # object it has no signature for (e.g., ``typing.TypeVar``, imported by a module).
-    if what != "class" or signature is None:
+    # Leave objects without a signature unchanged; Sphinx 9 can fail if a
+    # replacement is returned for them (e.g., typing.TypeVar). Only rewrite
+    # class, function, and method signatures.
+    if signature is None or what not in {"class", "function", "method"}:
         return None
+
+    target = obj.__init__ if what == "class" else obj
     try:
-        return str(inspect.signature(obj.__init__)), return_annotation
+        sig = inspect.signature(target)
+        defaults = _source_defaults(target)
     except (TypeError, ValueError):
-        # ``inspect.signature`` cannot read every ``__init__``
         return None
+
+    if not defaults and what != "class":
+        return None
+
+    # Keep parameter names and annotations, replacing only default values.
+    parameters = [
+        param.replace(default=_SourceExpression(defaults[param.name]))
+        if param.name in defaults and param.default is not inspect.Parameter.empty
+        else param
+        for param in sig.parameters.values()
+    ]
+    sig = sig.replace(
+        parameters=parameters,
+        return_annotation=inspect.Signature.empty,
+    )
+    return str(sig), return_annotation
 
 
 def setup(app):
+    # Apply source-value rendering to generated and explicit autodoc directives
+    # Sphinx 9 registers its documenters at the default priority (500)
+    app.connect("config-inited", _register_source_documenters, priority=800)
     app.connect("autodoc-process-signature", autodoc_process_signature)
