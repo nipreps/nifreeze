@@ -190,6 +190,20 @@ def test_plan_never_moves_fixed_volumes_and_pairs_its_cells():
         pert.perturbation_plan(12, magnitudes=(1.0,), counts=(11,), fixed=fixed)
 
 
+def test_a_plan_may_start_without_motion():
+    """A zero magnitude (a control) leaves the later magnitudes' motions intact (#679)."""
+    plan = pert.perturbation_plan(6, magnitudes=(0.0, 1.0, 2.0), counts=(6,), seeds=[0])
+    control, *moving = plan
+
+    assert np.allclose(np.asarray(control.motions), np.eye(4))
+    for perturbation in moving:
+        motions = np.asarray(perturbation.motions)
+        assert np.isfinite(motions).all()
+        # Rotated about the origin, so the shift is the translation itself
+        assert np.allclose(np.linalg.norm(motions[:, :3, 3], axis=1), perturbation.magnitude)
+        assert np.allclose(np.linalg.norm(_rotvec(motions[0])), np.deg2rad(perturbation.magnitude))
+
+
 def test_a_volume_motion_never_reaches_its_own_prediction():
     """Moving only volume j changes every prediction but that of volume j."""
     dataset, _ = _copies(np.random.default_rng(1234))
@@ -449,6 +463,41 @@ def test_eddy_distortion_follows_the_gradient():
     points = nb.affines.apply_affine(dataset.affine, np.argwhere(dataset.brainmask)).T
     values, _ = distortion.basis(points)
     assert np.abs(coefficients @ values).max() == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize("readout", [False, True])
+def test_a_distortion_of_degree_1_is_affine(readout):
+    """Each volume's matrix takes a point to where the distorted volume shows it."""
+    dataset, _ = _copies(np.random.default_rng(1234))
+    distortion = pert.eddy_distortion(
+        dataset, 2.0, axis=1, degree=1, gradients=_table(np.random.default_rng(0), 9)
+    )
+    if readout:
+        distortion = _epi(distortion)
+    points = np.random.default_rng(1).uniform(-40.0, 40.0, size=(3, 50))
+    u = distortion.direction[:, np.newaxis]
+    values, _ = distortion.basis(points)
+
+    matrices = distortion.matrices()
+
+    assert matrices.shape == (len(dataset), 4, 4)
+    for coefficients, matrix in zip(distortion.coefficients, matrices, strict=True):
+        if readout:
+            # The readout puts the signal from y at y - d(y) u
+            source, shown = points, points - u * (coefficients @ values)
+        else:
+            # Resampling shows at x what lies at x + d(x) u
+            shown, source = points, points + u * (coefficients @ values)
+        assert np.allclose(matrix[:3, :3] @ source + matrix[:3, 3:], shown, atol=1e-9)
+
+
+def test_a_distortion_of_degree_2_is_not_affine():
+    dataset, _ = _copies(np.random.default_rng(1234))
+    distortion = pert.eddy_distortion(
+        dataset, 2.0, axis=1, degree=2, gradients=_table(np.random.default_rng(0), 9)
+    )
+    with pytest.raises(ValueError, match="degree 2"):
+        distortion.matrices()
 
 
 def test_distortions_need_diffusion_gradients():

@@ -48,10 +48,10 @@ jobs:
       matrix: ${{ steps.gen.outputs.matrix }}
       datasets: ${{ steps.gen.outputs.datasets }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.13'
           cache: 'pip'
           cache-dependency-path: pyproject.toml
       - name: Install package (gallery extra)
@@ -80,10 +80,10 @@ jobs:
       matrix:
         dataset: ${{ fromJSON(needs.setup.outputs.datasets) }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.13'
           cache: 'pip'
           cache-dependency-path: pyproject.toml
       - name: Install git-annex (DataLad backend)
@@ -95,7 +95,7 @@ jobs:
           git config --global user.email "nipreps@gmail.com"
           git config --global user.name "nipreps-bot"
       - name: Cache the cropped dataset (cross-run)
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           # The sidecar must travel with the .h5: without it the fit jobs would
           # fall back to resolving provenance from the (absent) datalad clone.
@@ -131,10 +131,10 @@ jobs:
       matrix:
         cell: ${{ fromJSON(needs.setup.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.13'
           cache: 'pip'
           cache-dependency-path: pyproject.toml
       - name: Install package (gallery extra)
@@ -187,10 +187,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.13'
           cache: 'pip'
           cache-dependency-path: pyproject.toml
       - name: Install package (gallery extra)
@@ -224,7 +224,7 @@ jobs:
           python tools/gallery_collect.py \
             --staging gallery-staging \
             --out "${NIFREEZE_GALLERY_OUT}" \
-            --pages docs/gallery \
+            --pages docs/edd/gallery \
             ${EXPECT_ARG}
       - name: Combine coverage
         run: |
@@ -250,11 +250,11 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: gallery-pages
-          path: docs/gallery
+          path: docs/edd/gallery
           retention-days: 30
       - name: Upload coverage to Codecov
         if: hashFiles('coverage-gallery.xml') != ''
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           files: coverage-gallery.xml
           flags: gallery

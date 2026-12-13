@@ -28,8 +28,10 @@ import nibabel as nb
 import numpy as np
 import pytest
 
-import nifreeze.estimator
+import nifreeze.registration.ants
+import nifreeze.registration.base
 from nifreeze.data.base import BaseDataset
+from nifreeze.data.dmri import DWI
 from nifreeze.data.dmri.utils import DEFAULT_LOWB_THRESHOLD
 from nifreeze.data.filtering import ClippingValueError
 from nifreeze.data.pet import PET
@@ -37,10 +39,17 @@ from nifreeze.data.pet.utils import compute_uptake_statistic
 from nifreeze.estimator import Estimator
 from nifreeze.model.base import BaseModel, ExpectationModel
 from nifreeze.model.pet import BSplinePETModel
+from nifreeze.registration.base import AFFINE, RIGID, Registration, load_config
 from nifreeze.utils import iterators
 from nifreeze.utils.ndimage import load_api
 
 DATAOBJ_SIZE = (7, 5, 5, 5)
+
+
+@pytest.fixture(autouse=True)
+def ants_by_default(monkeypatch):
+    """These tests patch ANTs' helpers: estimators that name no backend build ANTs."""
+    monkeypatch.setattr(nifreeze.registration.base, "default_backend", lambda: "ants")
 
 
 class DummyInsiderModel(BaseModel):
@@ -68,7 +77,7 @@ class DummyDataset(BaseDataset):
         # Return the indexed volume and a dummy value
         return self.dataobj[idx], None
 
-    def set_transform(self, idx, matrix):
+    def set_transform(self, idx, matrix, field="motion"):
         pass
 
 
@@ -142,7 +151,7 @@ def test_estimator_start_index(request, monkeypatch):
 
     dataset = DummyDataset(rng=request.node.rng)
 
-    def fake_set_transform(self, i, xform):
+    def fake_set_transform(self, i, xform, field="motion"):
         recorded_indices.append(i)
 
     monkeypatch.setattr(
@@ -153,7 +162,7 @@ def test_estimator_start_index(request, monkeypatch):
         matrix = np.eye(4)
 
     monkeypatch.setattr(
-        nifreeze.estimator,
+        nifreeze.registration.ants,
         "_run_registration",
         lambda *a, **k: DummyXForm(),
     )
@@ -179,8 +188,10 @@ def test_estimator_clip_reaches_every_volume(request, monkeypatch):
     class DummyXForm:
         matrix = np.eye(4)
 
-    monkeypatch.setattr(nifreeze.estimator, "_prepare_registration_data", fake_prepare)
-    monkeypatch.setattr(nifreeze.estimator, "_run_registration", lambda *a, **k: DummyXForm())
+    monkeypatch.setattr(nifreeze.registration.ants, "_prepare_registration_data", fake_prepare)
+    monkeypatch.setattr(
+        nifreeze.registration.ants, "_run_registration", lambda *a, **k: DummyXForm()
+    )
 
     model = DummyInsiderModel(dataset=dataset)
     Estimator(model, strategy="linear", clip="none").run(dataset)
@@ -188,34 +199,34 @@ def test_estimator_clip_reaches_every_volume(request, monkeypatch):
     assert recorded_clips == ["none"] * len(dataset)
 
 
-def test_estimator_clip_windows_cached(request, monkeypatch):
-    """Each window is estimated once and reused by the next estimator of the chain."""
+def test_estimator_window_from_the_sample(request, monkeypatch):
+    """Each registration clips both images to the sample's window, estimated within the mask."""
     dataset = DummyDataset(rng=request.node.rng)
-    estimated = []
-    received = []
+    calls, received = [], []
 
     def fake_window(volume, mask=None):
-        estimated.append(volume)
-        return float(len(estimated)), float(len(estimated)) + 1.0
+        calls.append((volume, mask))
+        return float(len(calls)), float(len(calls)) + 1.0
 
     def fake_prepare(*args, window=None, **kwargs):
-        received.append((args[3], window))
+        received.append(window)
         return None, None, None
 
     class DummyXForm:
         matrix = np.eye(4)
 
-    monkeypatch.setattr(nifreeze.estimator, "robust_window", fake_window)
-    monkeypatch.setattr(nifreeze.estimator, "_prepare_registration_data", fake_prepare)
-    monkeypatch.setattr(nifreeze.estimator, "_run_registration", lambda *a, **k: DummyXForm())
+    monkeypatch.setattr(nifreeze.registration.base, "robust_window", fake_window)
+    monkeypatch.setattr(nifreeze.registration.ants, "_prepare_registration_data", fake_prepare)
+    monkeypatch.setattr(
+        nifreeze.registration.ants, "_run_registration", lambda *a, **k: DummyXForm()
+    )
 
-    first = Estimator(DummyInsiderModel(dataset=dataset), strategy="linear")
-    Estimator(DummyInsiderModel(dataset=dataset), strategy="linear", prev=first).run(dataset)
+    Estimator(DummyInsiderModel(dataset=dataset), strategy="linear").run(dataset)
 
     n = len(dataset)
-    assert len(estimated) == n
-    assert [index for index, _ in received] == list(range(n)) * 2
-    assert received[:n] == received[n:]
+    assert all(np.array_equal(volume, dataset[i][0]) for i, (volume, _) in enumerate(calls))
+    assert all(mask is dataset.brainmask for _, mask in calls)
+    assert received == [(k + 1.0, k + 2.0) for k in range(n)]
 
 
 @pytest.mark.parametrize(("num_threads", "expected"), [(None, 5), (3, 3)])
@@ -232,28 +243,25 @@ def test_estimator_registration_settings(request, monkeypatch, num_threads, expe
         return DummyXForm()
 
     monkeypatch.setattr(
-        nifreeze.estimator, "_prepare_registration_data", lambda *a, **k: (None, None, None)
+        nifreeze.registration.ants,
+        "_prepare_registration_data",
+        lambda *a, **k: (None, None, None),
     )
-    monkeypatch.setattr(nifreeze.estimator, "_run_registration", fake_registration)
+    monkeypatch.setattr(nifreeze.registration.ants, "_run_registration", fake_registration)
 
     first = Estimator(DummyInsiderModel(dataset=dataset), strategy="linear")
     second = Estimator(
-        DummyInsiderModel(dataset=dataset), strategy="linear", prev=first, metric="GC"
+        DummyInsiderModel(dataset=dataset), strategy="linear", prev=first, align_config=RIGID
     )
     threads = {} if num_threads is None else {"num_threads": num_threads}
-    second.run(
-        dataset,
-        align_kwargs={"ants_config": "dwi-to-dwi_level1", "metric": "Mattes"},
-        omp_nthreads=5,
-        **threads,
-    )
+    second.run(dataset, align_kwargs={"align_config": AFFINE}, omp_nthreads=5, **threads)
 
     n = len(dataset)
     assert len(received) == 2 * n
     assert all("align_kwargs" not in kwargs for kwargs in received)
-    assert all(kwargs["ants_config"] == "dwi-to-dwi_level1" for kwargs in received)
     assert all(kwargs["num_threads"] == expected for kwargs in received)
-    assert [kwargs["metric"] for kwargs in received] == ["Mattes"] * n + ["GC"] * n
+    configs = [load_config(AFFINE, "ants")] * n + [load_config(RIGID, "ants")] * n
+    assert [kwargs["align_config"] for kwargs in received] == configs
 
 
 def test_estimator_debug_dir(request, monkeypatch, tmp_path):
@@ -271,7 +279,7 @@ def test_estimator_debug_dir(request, monkeypatch, tmp_path):
         workdirs.add(dirname)
         return DummyXForm()
 
-    monkeypatch.setattr(nifreeze.estimator, "_run_registration", fake_registration)
+    monkeypatch.setattr(nifreeze.registration.ants, "_run_registration", fake_registration)
     # A relative debug_dir must reach the registration as an absolute path,
     # because nipype runs ANTs from within the working directory
     monkeypatch.chdir(tmp_path)
@@ -319,9 +327,9 @@ def _shifting_registration(monkeypatch, n_volumes: int) -> list:
             self.matrix = np.eye(4)
             self.matrix[1, 3] = shift
 
-    monkeypatch.setattr(nifreeze.estimator, "_prepare_registration_data", fake_prepare)
+    monkeypatch.setattr(nifreeze.registration.ants, "_prepare_registration_data", fake_prepare)
     monkeypatch.setattr(
-        nifreeze.estimator, "_run_registration", lambda *a, **k: DummyXForm(next(shifts))
+        nifreeze.registration.ants, "_run_registration", lambda *a, **k: DummyXForm(next(shifts))
     )
     return predictions
 
@@ -427,9 +435,9 @@ def test_estimator_chain_initializes_from_previous_estimate(request, monkeypatch
             self.matrix = np.eye(4)
             self.matrix[0, 3] = shift
 
-    monkeypatch.setattr(nifreeze.estimator, "_prepare_registration_data", fake_prepare)
+    monkeypatch.setattr(nifreeze.registration.ants, "_prepare_registration_data", fake_prepare)
     monkeypatch.setattr(
-        nifreeze.estimator, "_run_registration", lambda *a, **k: DummyXForm(next(shifts))
+        nifreeze.registration.ants, "_run_registration", lambda *a, **k: DummyXForm(next(shifts))
     )
 
     first = Estimator(DummyInsiderModel(dataset=dataset), strategy="linear")
@@ -443,6 +451,101 @@ def test_estimator_chain_initializes_from_previous_estimate(request, monkeypatch
     # The second pass starts from the transform the first pass estimated for each volume
     second = [init for init in inits[n:] if init is not None]
     assert [init[0, 3] for init in second] == list(range(1, n + 1))
+
+
+class _Composing(Registration):
+    """A backend whose result includes its initialization: ``matrix @ init``."""
+
+    def __init__(self, matrix, **kwargs):
+        super().__init__(**kwargs)
+        self.matrix = matrix
+        self.inits: list[np.ndarray | None] = []
+
+    def _register(self, fixed, moving, affine, mask, index, init, window):
+        self.inits.append(init)
+        return self.matrix if init is None else self.matrix @ init
+
+
+def _dwi(rng) -> DWI:
+    """A small DWI, with enough orientations."""
+    bvecs = rng.normal(size=(DATAOBJ_SIZE[0] + 1, 3))
+    bvecs /= np.linalg.norm(bvecs, axis=1, keepdims=True)
+    return DWI(
+        dataobj=rng.uniform(1.0, 2.0, (len(bvecs), *DATAOBJ_SIZE[1:])).astype("float32"),
+        affine=np.eye(4),
+        brainmask=np.ones(DATAOBJ_SIZE[1:], dtype=bool),
+        gradients=np.column_stack([bvecs, np.full(len(bvecs), 1000.0)]),
+    )
+
+
+def test_estimator_stores_eddy_currents_apart(request):
+    """An eddy pass starts from the motion estimates and stores only what it adds."""
+    dwi = _dwi(request.node.rng)
+    motion = np.eye(4)
+    motion[:3, 3] = (1.0, -0.5, 0.25)
+    eddy = np.eye(4)
+    eddy[1, 0], eddy[1, 3] = 0.02, 0.5
+    rigid, affine = _Composing(motion), _Composing(eddy)
+
+    first = Estimator(DummyInsiderModel(dataset=dwi), strategy="linear", backend=rigid)
+    Estimator(
+        DummyInsiderModel(dataset=dwi),
+        strategy="linear",
+        prev=first,
+        backend=affine,
+        estimates="eddy",
+    ).run(dwi, clip="none")
+
+    assert dwi.motion is not None and dwi.eddy is not None
+    assert np.allclose(dwi.motion, motion)
+    assert np.allclose(dwi.eddy, eddy)
+    # The eddy pass starts from the head motion
+    assert len(affine.inits) == len(dwi)
+    assert all(init is not None and np.allclose(init, motion) for init in affine.inits)
+
+
+@pytest.mark.parametrize(
+    ("estimates", "given", "expected"),
+    [
+        ("motion", {}, "motion.yaml"),
+        ("eddy", {}, AFFINE),
+        ("eddy", {"align_config": "eddy.yaml"}, "eddy.yaml"),
+    ],
+    ids=["motion", "eddy", "eddy-own"],
+)
+def test_estimator_settings_follow_the_estimates(request, monkeypatch, estimates, given, expected):
+    """Eddy currents register with the affine settings, over the run's head-motion file."""
+
+    class Built(Exception):
+        """Stops the run once the backend is built."""
+
+    received: list = []
+
+    def fake_init(name, **options):
+        received.append(options.get("align_config"))
+        raise Built
+
+    monkeypatch.setattr(nifreeze.registration.base.RegistrationFactory, "init", fake_init)
+    dwi = _dwi(request.node.rng)
+    estimator = Estimator(
+        DummyInsiderModel(dataset=dwi), strategy="linear", estimates=estimates, **given
+    )
+    with pytest.raises(Built):
+        estimator.run(dwi, clip="none", align_kwargs={"align_config": "motion.yaml"})
+    assert received == [expected]
+
+
+def test_estimator_rejects_estimates_the_dataset_lacks():
+    """It fails before any estimator of the chain registers."""
+    dataset = _smooth_dataset()
+    backend = _Composing(np.eye(4))
+    first = Estimator("avg", strategy="linear", backend=backend)
+    eddy = Estimator("avg", prev=first, backend=backend, estimates="eddy")
+
+    message = "BaseDataset has no estimates 'eddy' (it has: motion)."
+    with pytest.raises(ValueError, match=re.escape(message)):
+        eddy.run(dataset, clip="none")
+    assert backend.inits == []
 
 
 def test_estimator_clip_degenerate_window(request, monkeypatch):
@@ -460,9 +563,11 @@ def test_estimator_clip_degenerate_window(request, monkeypatch):
     class DummyXForm:
         matrix = np.eye(4)
 
-    monkeypatch.setattr(nifreeze.estimator, "robust_window", fake_window)
-    monkeypatch.setattr(nifreeze.estimator, "_prepare_registration_data", fake_prepare)
-    monkeypatch.setattr(nifreeze.estimator, "_run_registration", lambda *a, **k: DummyXForm())
+    monkeypatch.setattr(nifreeze.registration.base, "robust_window", fake_window)
+    monkeypatch.setattr(nifreeze.registration.ants, "_prepare_registration_data", fake_prepare)
+    monkeypatch.setattr(
+        nifreeze.registration.ants, "_run_registration", lambda *a, **k: DummyXForm()
+    )
 
     with pytest.warns(UserWarning, match="without clipping"):
         Estimator(DummyInsiderModel(dataset=dataset), strategy="linear").run(dataset)
@@ -476,7 +581,7 @@ def test_estimator_start_and_end_index(request, monkeypatch):
 
     dataset = DummyDataset(rng=request.node.rng)
 
-    def fake_set_transform(self, i, xform):
+    def fake_set_transform(self, i, xform, field="motion"):
         recorded_indices.append(i)
 
     monkeypatch.setattr(
@@ -487,7 +592,7 @@ def test_estimator_start_and_end_index(request, monkeypatch):
         matrix = np.eye(4)
 
     monkeypatch.setattr(
-        nifreeze.estimator,
+        nifreeze.registration.ants,
         "_run_registration",
         lambda *a, **k: DummyXForm(),
     )
@@ -550,7 +655,7 @@ def test_estimator_iterator_index_match(
     recorded_matrices = []
 
     # Make this accept `self` so it behaves as a proper instance method
-    def fake_set_transform(self, i, xform):
+    def fake_set_transform(self, i, xform, field="motion"):
         recorded_indices.append(i)
         recorded_matrices.append(xform)
 
@@ -563,7 +668,7 @@ def test_estimator_iterator_index_match(
         matrix = np.eye(4)
 
     monkeypatch.setattr(
-        nifreeze.estimator,
+        nifreeze.registration.ants,
         "_run_registration",
         lambda *a, **k: DummyXForm(),
     )

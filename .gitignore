@@ -69,7 +69,9 @@ instance/
 docs/_build/
 docs/api/
 # Prediction gallery pages, fetched by tools/fetch_gallery.py
-docs/gallery/
+docs/edd/gallery/
+# The corrections animation, fetched from GIN by the docs build
+docs/_static/gem/corrections-*.svg
 
 # PyBuilder
 target/

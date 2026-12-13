@@ -22,7 +22,8 @@
 #
 """The conventions by which data reach ANTs and its estimates come back (#619).
 
-Each test uses small synthetic volumes with known transforms, on three affines: one
+The tests of direction and initialization run on both backends, ANTs and elastix
+(#671). Each test uses small synthetic volumes with known transforms, on three affines: one
 aligned with RAS, the TRXScan phantom's flipped frame (diag(-1, -1, 1)), and an
 oblique one (the b-vector tests add one aligned with LAS). Tests that fail mark the
 bug they found, as strict expected failures, until its fix. A transform maps the
@@ -30,6 +31,7 @@ fixed image's points onto the moving image's (fixed to moving, in RAS), as the
 estimator reports it.
 """
 
+import importlib.metadata
 import os
 import re
 import shutil
@@ -46,20 +48,42 @@ from scipy.spatial.transform import Rotation
 
 from nifreeze.data.base import BaseDataset
 from nifreeze.data.dmri import DWI
-from nifreeze.data.filtering import robust_window
+from nifreeze.data.dmri.io import load_bvec_bval, load_rasb
+from nifreeze.data.dmri.utils import bvecs_from_ras
+from nifreeze.registration import AFFINE, RIGID, RegistrationFactory
 from nifreeze.registration.ants import (
     WINDOW_LEVELS,
     _prepare_registration_data,
-    _run_registration,
     _to_nifti,
     generate_command,
 )
+from nifreeze.registration.base import load_config
 from nifreeze.registration.utils import displacements_within_mask
 
 SHAPE = (40, 40, 40)
 """The grid of the synthetic volumes."""
 NO_ANTS = shutil.which("antsRegistration") is None
 """Whether ANTs is missing, which skips the tests that run it."""
+
+
+def _installed(distribution: str) -> bool:
+    try:
+        importlib.metadata.version(distribution)
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    return True
+
+
+NO_ELASTIX = not _installed("itk-elastix")
+"""Whether itk-elastix is missing."""
+SKIP_ANTS = pytest.mark.skipif(NO_ANTS, reason="ANTs is not installed")
+SKIP_ELASTIX = pytest.mark.skipif(NO_ELASTIX, reason="itk-elastix is not installed")
+BACKENDS = (
+    pytest.param(("ants", RIGID), id="ants", marks=SKIP_ANTS),
+    pytest.param(("elastix", RIGID), id="elastix-rigid", marks=SKIP_ELASTIX),
+    pytest.param(("elastix", AFFINE), id="elastix-affine", marks=SKIP_ELASTIX),
+)
+"""The backends and settings of the transform tests: ANTs' default, and elastix's two."""
 
 
 def _affine(kind: str) -> np.ndarray:
@@ -80,10 +104,8 @@ def _affine(kind: str) -> np.ndarray:
 
 AFFINES = ("ras", "phantom", "oblique")
 """The three frames every test runs on."""
-WRONG_AXIS = pytest.mark.xfail(
-    strict=True, reason="nipreps/nifreeze#620: b-vectors rotate about the wrong axis"
-)
-"""B-vector tables that ``transform_fsl_bvec`` rotates about the wrong axis."""
+BVEC_AFFINES = (*AFFINES, "las")
+"""The frames of the b-vector tests: FSL's convention differs by the determinant's sign."""
 
 
 def _motion(degrees: float = 3.0, shift=(1.5, -1.0, 2.0)) -> np.ndarray:
@@ -96,8 +118,7 @@ def _motion(degrees: float = 3.0, shift=(1.5, -1.0, 2.0)) -> np.ndarray:
     return matrix
 
 
-@pytest.fixture
-def volume():
+def _volume() -> tuple[np.ndarray, np.ndarray]:
     """A smooth volume, with structure along every axis, and a spherical mask."""
     rng = np.random.default_rng(1234)
     data = ndimage.gaussian_filter(rng.random(SHAPE), 2.5)
@@ -105,6 +126,11 @@ def volume():
     grid = np.indices(SHAPE) - (np.array(SHAPE) - 1)[:, None, None, None] / 2
     mask = np.linalg.norm(grid, axis=0) < 14
     return data, mask
+
+
+@pytest.fixture
+def volume():
+    return _volume()
 
 
 def _move(data: np.ndarray, affine: np.ndarray, matrix: np.ndarray) -> np.ndarray:
@@ -119,33 +145,11 @@ def _error(mask: np.ndarray, affine: np.ndarray, estimated, expected) -> float:
     return float(displacements_within_mask(mask_img, Affine(estimated), Affine(expected)).mean())
 
 
-def _register(fixed, moving, affine, mask, workdir: Path, init=None) -> np.ndarray:
-    """Register as the estimator does (``Estimator.run``), and return the matrix."""
-    workdir.mkdir(exist_ok=True)
-    mask_path = workdir / "brainmask.nii"
-    nb.Nifti1Image(mask.astype(np.uint8), affine, None).to_filename(mask_path)
-    fixed_path, moving_path, init_path = _prepare_registration_data(
-        moving,
-        fixed,
-        affine,
-        0,
-        workdir,
-        clip="both",
-        init_affine=init,
-        window=robust_window(moving, mask),
-    )
-    xform = _run_registration(
-        fixed_path,
-        moving_path,
-        0,
-        workdir,
-        fixedmask_path=mask_path,
-        init_affine=init_path,
-        output_transform_prefix="ants-00000",
-        seed=12345,
-        num_threads=1,
-    )
-    return np.asarray(xform.matrix)
+def _register(fixed, moving, affine, mask, init=None, backend=("ants", RIGID)) -> np.ndarray:
+    """Register with a backend by name, as the estimator does; return the matrix."""
+    tool, settings = backend
+    register = RegistrationFactory.init(tool, align_config=settings, seed=12345, num_threads=1)
+    return register(fixed, moving, affine, mask, 0, init=init).matrix
 
 
 def _print_header(path: Path) -> dict[str, np.ndarray]:
@@ -187,6 +191,18 @@ def test_integers_are_clipped_and_keep_their_type(tmp_path):
     img = nb.Nifti1Image.from_filename(tmp_path / "integer.nii")
     assert img.get_data_dtype() == np.int16
     assert np.array_equal(np.asanyarray(img.dataobj), np.clip(data, 11, 50))
+
+
+@pytest.mark.parametrize("dtype", ["float32", "int16"])
+def test_elastix_registers_the_values_ants_reads(volume, tmp_path, dtype):
+    from nifreeze.registration.elastix import _coded
+
+    data = volume[0].astype(dtype)
+    window = (100.5, 900.5)
+    _to_nifti(data, _affine("ras"), tmp_path / "coded.nii", window=window)
+
+    read = nb.Nifti1Image.from_filename(tmp_path / "coded.nii").get_fdata()
+    assert np.allclose(_coded(data, window), read, rtol=0, atol=1e-4)
 
 
 @pytest.mark.skipif(NO_ANTS, reason="ANTs is not installed")
@@ -277,15 +293,15 @@ def test_ants_applies_the_written_transform_as_nitransforms(volume, tmp_path, ki
 # 4. Direction
 
 
-@pytest.mark.skipif(NO_ANTS, reason="ANTs is not installed")
+@pytest.mark.parametrize("backend", BACKENDS)
 @pytest.mark.parametrize("kind", AFFINES)
-def test_the_estimate_maps_fixed_onto_moving(volume, tmp_path, kind):
+def test_the_estimate_maps_fixed_onto_moving(volume, tmp_path, kind, backend):
     data, mask = volume
     affine = _affine(kind)
     matrix = _motion()
     moving = _move(data, affine, matrix)
 
-    estimated = _register(data, moving, affine, mask, tmp_path)
+    estimated = _register(data, moving, affine, mask, backend=backend)
 
     assert _error(mask, affine, estimated, matrix) < 0.5
     assert _error(mask, affine, estimated, np.linalg.inv(matrix)) > 2.0
@@ -294,17 +310,17 @@ def test_the_estimate_maps_fixed_onto_moving(volume, tmp_path, kind):
 # 5. Initialization
 
 
-@pytest.mark.skipif(NO_ANTS, reason="ANTs is not installed")
+@pytest.mark.parametrize("backend", BACKENDS)
 @pytest.mark.parametrize("kind", AFFINES)
-def test_an_initialized_estimate_is_the_total_transform(volume, tmp_path, kind):
-    """Started from part of the motion, as a second pass is, ANTs returns all of it."""
+def test_an_initialized_estimate_is_the_total_transform(volume, tmp_path, kind, backend):
+    """Started from part of the motion, as a second pass is, the estimate is all of it."""
     data, mask = volume
     affine = _affine(kind)
     matrix = _motion()
     moving = _move(data, affine, matrix)
     partial = _motion(degrees=1.5, shift=(0.75, -0.5, 1.0))
 
-    estimated = _register(data, moving, affine, mask, tmp_path, init=partial)
+    estimated = _register(data, moving, affine, mask, init=partial, backend=backend)
 
     assert _error(mask, affine, estimated, matrix) < 0.5
     increment = matrix @ np.linalg.inv(partial)
@@ -317,7 +333,7 @@ def test_an_initial_transform_requires_collapsed_outputs(tmp_path):
             tmp_path / "fixed.nii",
             tmp_path / "moving.nii",
             init_affine=tmp_path / "init.mat",
-            collapse_output_transforms=False,
+            align_config=load_config(None, "ants") | {"collapse_output_transforms": False},
         )
 
 
@@ -363,15 +379,7 @@ def _rotated_in_the_head(matrix: np.ndarray, direction: np.ndarray) -> np.ndarra
     return np.linalg.inv(matrix[:3, :3]) @ direction
 
 
-@pytest.mark.parametrize(
-    "kind",
-    [
-        "ras",
-        pytest.param("phantom", marks=WRONG_AXIS),
-        pytest.param("oblique", marks=WRONG_AXIS),
-        pytest.param("las", marks=WRONG_AXIS),
-    ],
-)
+@pytest.mark.parametrize("kind", BVEC_AFFINES)
 def test_ras_bvectors_turn_with_the_head(kind):
     """A table in world (RAS) coordinates, as the phantoms' ``.b`` files give it."""
     affine = _affine(kind)
@@ -397,21 +405,14 @@ def _fsl(world: np.ndarray, affine: np.ndarray) -> np.ndarray:
     return voxel
 
 
-@pytest.mark.parametrize(
-    "kind",
-    [
-        pytest.param("ras", marks=WRONG_AXIS),
-        pytest.param("phantom", marks=WRONG_AXIS),
-        pytest.param("oblique", marks=WRONG_AXIS),
-        # With a negative determinant, FSL's table is on the voxel axes without a flip
-        "las",
-    ],
-)
-def test_fsl_bvectors_turn_with_the_head(kind):
-    """A table in FSL's convention, as ``.bvec`` files give it."""
+@pytest.mark.parametrize("kind", BVEC_AFFINES)
+def test_fsl_bvectors_turn_with_the_head(kind, tmp_path):
+    """A table in FSL's convention, as ``.bvec`` files give it, read with the FSL reader."""
     affine = _affine(kind)
     world = _directions()
-    dwi = _dwi(np.column_stack([_fsl(world, affine), np.full(len(world), 1000.0)]), affine)
+    np.savetxt(tmp_path / "dwi.bvec", _fsl(world, affine).T)
+    np.savetxt(tmp_path / "dwi.bval", np.full((1, len(world)), 1000.0))
+    dwi = _dwi(load_bvec_bval(tmp_path / "dwi.bvec", tmp_path / "dwi.bval", affine), affine)
     view = dwi.realigned()
     matrix = _motion(degrees=10.0)
 
@@ -419,7 +420,25 @@ def test_fsl_bvectors_turn_with_the_head(kind):
     dwi.realign_into(view, 3)
 
     expected = _fsl(_rotated_in_the_head(matrix, world[3]), affine)
-    assert np.allclose(view.gradients[3, :3], expected, atol=1e-6)
+    assert np.allclose(bvecs_from_ras(view.gradients[3, :3], affine, "fsl"), expected, atol=1e-6)
+
+
+@pytest.mark.parametrize("kind", BVEC_AFFINES)
+def test_exported_bvectors_turn_with_the_head(kind, tmp_path):
+    """``to_nifti`` writes the realigned b-vectors in FSL's convention and in RAS+B."""
+    affine = _affine(kind)
+    world = _directions()
+    dwi = _dwi(np.column_stack([world, np.full(len(world), 1000.0)]), affine)
+    matrix = _motion(degrees=10.0)
+    dwi.set_transform(3, matrix)
+
+    dwi.to_nifti(tmp_path / "dwi.nii.gz", order=0)
+
+    expected = world.copy()
+    expected[3] = _rotated_in_the_head(matrix, world[3])
+    fsl = load_bvec_bval(tmp_path / "dwi.bvec", tmp_path / "dwi.bval", affine)
+    assert np.allclose(fsl[:, :3], expected, atol=1e-5)
+    assert np.allclose(load_rasb(tmp_path / "dwi.tsv")[:, :3], expected, atol=1e-5)
 
 
 # 7. Roles and threads
@@ -451,3 +470,53 @@ def test_the_callers_threads_hold_over_the_environment(tmp_path, monkeypatch):
     environ = dict(os.environ) | dict(registration.inputs.environ)
     threads = environ.get("ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS", environ.get("NSLOTS"))
     assert threads == "1"
+
+
+@SKIP_ELASTIX
+def test_elastix_masks_only_the_fixed_image_with_the_callers_threads(volume, monkeypatch):
+    """Elastix sets the process's thread count from its own; the backend restores it."""
+    import itk
+
+    from nifreeze.registration.elastix import Elastix
+
+    real, calls = itk.ElastixRegistrationMethod, []
+
+    class Spy:
+        def __getitem__(self, types):
+            def new(**kwargs):
+                calls.append(kwargs)
+                return real[types].New(**kwargs)
+
+            return type("Recorder", (), {"New": staticmethod(new)})
+
+    monkeypatch.setattr(itk, "ElastixRegistrationMethod", Spy())
+    threader = itk.MultiThreaderBase
+    before = (
+        threader.GetGlobalMaximumNumberOfThreads(),
+        threader.GetGlobalDefaultNumberOfThreads(),
+    )
+    data, mask = volume
+    Elastix(num_threads=1)(data, data, _affine("ras"), mask, 0)
+
+    assert len(calls) == 1
+    assert calls[0]["number_of_threads"] == 1
+    assert "fixed_mask" in calls[0]
+    assert "moving_mask" not in calls[0]
+    after = (
+        threader.GetGlobalMaximumNumberOfThreads(),
+        threader.GetGlobalDefaultNumberOfThreads(),
+    )
+    assert after == before
+
+
+@SKIP_ELASTIX
+def test_elastix_repeats_bit_for_bit(volume):
+    from nifreeze.registration.elastix import Elastix
+
+    data, mask = volume
+    affine = _affine("oblique")
+    moving = _move(data, affine, _motion())
+    register = Elastix(num_threads=1)
+
+    first = register(data, moving, affine, mask, 0).matrix
+    assert np.array_equal(first, register(data, moving, affine, mask, 0).matrix)

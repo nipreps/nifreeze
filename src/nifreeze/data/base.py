@@ -28,7 +28,7 @@ from collections import namedtuple
 from copy import copy
 from pathlib import Path
 from tempfile import mkdtemp
-from typing import Any, Generic
+from typing import Any, ClassVar, Generic
 from warnings import warn
 
 import attrs
@@ -36,6 +36,7 @@ import h5py
 import nibabel as nb
 import numpy as np
 from nitransforms.linear import Affine, LinearTransformsMapping
+from nitransforms.manip import TransformChain
 from nitransforms.resampling import apply
 from typing_extensions import Self, TypeVarTuple, Unpack
 
@@ -49,6 +50,13 @@ from nifreeze.data.utils import (
 Ts = TypeVarTuple("Ts")
 
 NFHDF5_EXT = ".h5"
+
+NFHDF5_VERSION = 4
+"""The version of the :ref:`nfHDF5 <nfhdf5>` files written: 2 stores volumes first, 3
+gradient tables in RAS+B, and 4 names the estimates after their artifacts (``motion``)."""
+
+NFHDF5_RASB_VERSION = 3
+"""The first :ref:`nfHDF5 <nfhdf5>` version whose gradient tables are known to be RAS+B."""
 
 ImageGrid = namedtuple("ImageGrid", ("shape", "affine"))
 
@@ -75,6 +83,9 @@ AFFINE_SHAPE_ERROR_MSG = "BaseDataset 'affine' must be a 2D numpy array (4 x 4)"
 
 BRAINMASK_SHAPE_MISMATCH_ERROR_MSG = "BaseDataset 'brainmask' shape ({brainmask_shape}) does not match dataset volumes ({data_shape})."
 """BaseDataset brainmask shape mismatch error message."""
+
+ESTIMATES_FIELD_ERROR_MSG = "{name} has no estimates {field!r} (it has: {fields})."
+"""Unknown field of estimates error message."""
 
 
 def _has_dim_size(value: Any, size: int) -> bool:
@@ -288,6 +299,10 @@ class BaseDataset(Generic[Unpack[Ts]]):
 
     """
 
+    ESTIMATES: ClassVar[tuple[str, ...]] = ("motion",)
+    """The fields of per-volume estimates, in the order they apply: each maps the
+    reference, moved by the fields before it, into the volume (see :meth:`get_transform`)."""
+
     dataobj: np.ndarray = attrs.field(
         default=None,
         repr=_data_repr,
@@ -306,8 +321,9 @@ class BaseDataset(Generic[Unpack[Ts]]):
         default=None, repr=_data_repr, eq=attrs.cmp_using(eq=_cmp)
     )
     """A boolean ndarray object containing a corresponding brainmask."""
-    motion_affines: np.ndarray | None = attrs.field(default=None, eq=attrs.cmp_using(eq=_cmp))
-    """Array of :obj:`~nitransforms.linear.Affine` realigning the dataset."""
+    motion: np.ndarray | None = attrs.field(default=None, eq=attrs.cmp_using(eq=_cmp))
+    """The head-motion estimates, ``(N, 4, 4)``: for each volume, the RAS+ matrix that maps
+    the reference into it."""
     datahdr: nb.Nifti1Header | None = attrs.field(default=None)
     """A :obj:`~nibabel.Nifti1Header` header corresponding to the data."""
 
@@ -388,7 +404,7 @@ class BaseDataset(Generic[Unpack[Ts]]):
 
         """
 
-        affine = self.motion_affines[idx] if self.motion_affines is not None else None
+        affine = self.motion[idx] if self.motion is not None else None
         return self.dataobj[idx, ...], affine, *self._getextra(idx)
 
     @property
@@ -423,30 +439,111 @@ class BaseDataset(Generic[Unpack[Ts]]):
         """Get the filepath of the HDF5 file."""
         return self._filepath
 
-    def set_transform(self, index: int, affine: np.ndarray) -> None:
+    def _compose(self, index: int, names: tuple[str, ...]) -> np.ndarray | None:
+        """The estimates of some fields for volume ``index``, composed in their order."""
+        mapping = None
+        for name in names:
+            estimates = getattr(self, name)
+            if estimates is not None:
+                mapping = estimates[index] if mapping is None else estimates[index] @ mapping
+        return mapping
+
+    def get_transform(self, index: int) -> np.ndarray | None:
         """
-        Set an affine transform for a particular index and update the data object.
+        The RAS+ matrix that maps the reference into volume ``index``.
+
+        Every field of :attr:`ESTIMATES` that is set enters, each applied after the
+        ones before it: for a DWI volume, ``eddy @ motion``.
 
         Parameters
         ----------
         index : :obj:`int`
-            The volume index to transform.
-        affine : :obj:`~numpy.ndarray`
-            The 4x4 affine matrix to be applied.
+            The volume.
+
+        Returns
+        -------
+        :obj:`~numpy.ndarray` or :obj:`None`
+            The ``4 x 4`` matrix, or :obj:`None` if no estimate is set.
 
         """
-        # if head motion affines are to be used, initialized to identities
-        if self.motion_affines is None:
-            self.motion_affines = np.repeat(np.eye(4)[None, ...], len(self), axis=0)
+        return self._compose(index, self.ESTIMATES)
 
-        self.motion_affines[index] = affine
+    def set_transform(self, index: int, affine: np.ndarray, field: str = "motion") -> None:
+        """
+        Store the estimate of one field of :attr:`ESTIMATES` for volume ``index``.
+
+        ``affine`` maps the reference into the volume with every estimate included, as
+        registration returns it when started from :meth:`get_transform`. The estimates
+        of the other fields are factored out of it, so that :meth:`get_transform`
+        returns ``affine``.
+
+        Parameters
+        ----------
+        index : :obj:`int`
+            The volume.
+        affine : :obj:`~numpy.ndarray`
+            The ``4 x 4`` RAS+ matrix that maps the reference into the volume.
+        field : :obj:`str`, optional
+            The field the estimate goes to (default: ``"motion"``).
+
+        """
+        if field not in self.ESTIMATES:
+            raise ValueError(
+                ESTIMATES_FIELD_ERROR_MSG.format(
+                    name=type(self).__name__, field=field, fields=", ".join(self.ESTIMATES)
+                )
+            )
+        position = self.ESTIMATES.index(field)
+        after = self._compose(index, self.ESTIMATES[position + 1 :])
+        if after is not None:
+            affine = np.linalg.solve(after, affine)
+        before = self._compose(index, self.ESTIMATES[:position])
+        if before is not None:
+            affine = affine @ np.linalg.inv(before)
+
+        # Volumes without an estimate keep the identity
+        if getattr(self, field) is None:
+            setattr(self, field, np.repeat(np.eye(4)[None, ...], len(self), axis=0))
+        getattr(self, field)[index] = affine
+
+    def set_estimates(self, index: int, **estimates: np.ndarray) -> None:
+        """
+        Store the estimates of several fields of :attr:`ESTIMATES` for volume ``index``.
+
+        Each matrix is the field's own estimate, as stored, not a mapping with the other
+        fields included (unlike :meth:`set_transform`). A registration that estimates
+        head motion and eddy currents together stores both this way, and
+        :meth:`get_transform` then returns their composition.
+
+        Parameters
+        ----------
+        index : :obj:`int`
+            The volume.
+        **estimates : :obj:`~numpy.ndarray`
+            A ``4 x 4`` RAS+ matrix per field (e.g., ``motion=..., eddy=...``).
+
+        """
+        unknown = set(estimates) - set(self.ESTIMATES)
+        if unknown:
+            raise ValueError(
+                ESTIMATES_FIELD_ERROR_MSG.format(
+                    name=type(self).__name__,
+                    field=", ".join(sorted(unknown)),
+                    fields=", ".join(self.ESTIMATES),
+                )
+            )
+        for field, matrix in estimates.items():
+            # Volumes without an estimate keep the identity
+            if getattr(self, field) is None:
+                setattr(self, field, np.repeat(np.eye(4)[None, ...], len(self), axis=0))
+            getattr(self, field)[index] = matrix
 
     def realigned(self, order: int = 3) -> Self:
         """
         Create the realigned view of the dataset, which models train on.
 
         The view is a shallow copy whose volumes are a disk-backed copy of this
-        dataset's volumes. Volumes with a motion estimate are moved into the
+        dataset's volumes. Volumes with an estimate are moved into the
         reference frame (see :meth:`realign_into`). This dataset is not modified.
 
         Parameters
@@ -465,20 +562,21 @@ class BaseDataset(Generic[Unpack[Ts]]):
             self.dataobj, np.ones(len(self), dtype=bool), name="realigned"
         )
         # The view's volumes are realigned already
-        view.motion_affines = None
-        if self.motion_affines is not None:
+        for name in self.ESTIMATES:
+            setattr(view, name, None)
+        if any(getattr(self, name) is not None for name in self.ESTIMATES):
             for index in range(len(self)):
                 self.realign_into(view, index, order=order)
         return view
 
     def realign_into(self, view: Self, index: int, order: int = 3) -> None:
         """
-        Write volume ``index`` into a realigned view, moved by its current estimate.
+        Write volume ``index`` into a realigned view, moved by its current estimates.
 
-        The original volume is resampled once with the estimate in
-        ``motion_affines`` (the same mapping as :func:`to_nifti`). A new estimate
+        The original volume is resampled once with its mapping (see
+        :meth:`get_transform`, the same mapping as :func:`to_nifti`). A new estimate
         replaces the realigned volume: the realigned volume is never resampled
-        again. Volumes without a motion estimate are copied as they are.
+        again. Volumes without an estimate are copied as they are.
 
         Parameters
         ----------
@@ -491,7 +589,7 @@ class BaseDataset(Generic[Unpack[Ts]]):
 
         """
         volume = np.asanyarray(self.dataobj[index])
-        matrix = None if self.motion_affines is None else self.motion_affines[index]
+        matrix = self.get_transform(index)
         if matrix is None or np.allclose(matrix, np.eye(4)):
             view.dataobj[index] = volume
             return
@@ -529,7 +627,7 @@ class BaseDataset(Generic[Unpack[Ts]]):
 
         with replace_on_success(filename) as tmp, h5py.File(tmp, "w") as out_file:
             out_file.attrs["Format"] = "nfHDF5"  # version-1 files carry "NFDH5"
-            out_file.attrs["Version"] = np.uint16(2)  # v2: volume-major dataobj
+            out_file.attrs["Version"] = np.uint16(NFHDF5_VERSION)
             root = out_file.create_group("/0")
             root.attrs["Type"] = "base dataset"
             save_nfhdf5_fields(root, self, compression, compression_opts)
@@ -537,22 +635,24 @@ class BaseDataset(Generic[Unpack[Ts]]):
     def to_nifti(
         self,
         filename: Path | str | None = None,
-        write_hmxfms: bool = False,
+        write_estimates: bool = False,
         order: int = 3,
     ) -> nb.nifti1.Nifti1Image:
         """
         Write a NIfTI file to disk.
 
-        Volumes are resampled to the reference affine if motion affines have
-        been set, otherwise the original data are written.
+        Volumes are resampled into the reference with their mappings (see
+        :meth:`get_transform`) if any estimate has been set, otherwise the original
+        data are written.
 
         Parameters
         ----------
         filename : :obj:`os.pathlike`, optional
             The output NIfTI file path.
-        write_hmxfms : :obj:`bool`, optional
-            If :obj:`True`, the head motion affines will be written out to
-            filesystem with BIDS' X5 format.
+        write_estimates : :obj:`bool`, optional
+            If :obj:`True`, the estimates are written next to the NIfTI file, into one
+            X5 file: a transform per field of :attr:`ESTIMATES`, head motion first,
+            chained in the order they apply when there are several.
         order : :obj:`int`, optional
             The interpolation order to use when resampling the data.
             Defaults to 3 (cubic interpolation).
@@ -566,7 +666,7 @@ class BaseDataset(Generic[Unpack[Ts]]):
         return to_nifti(
             self,
             filename=filename,
-            write_hmxfms=write_hmxfms,
+            write_estimates=write_estimates,
             order=order,
         )
 
@@ -574,14 +674,15 @@ class BaseDataset(Generic[Unpack[Ts]]):
 def to_nifti(
     dataset: BaseDataset,
     filename: Path | str | None = None,
-    write_hmxfms: bool = False,
+    write_estimates: bool = False,
     order: int = 3,
 ) -> nb.nifti1.Nifti1Image:
     """
     Write a NIfTI file to disk.
 
-    Volumes are resampled to the reference affine if motion affines have
-    been set, otherwise the original data are written.
+    Volumes are resampled into the reference with their mappings (see
+    :meth:`~BaseDataset.get_transform`) if any estimate has been set, otherwise the
+    original data are written.
 
     Parameters
     ----------
@@ -589,9 +690,10 @@ def to_nifti(
         The dataset to serialize.
     filename : :obj:`os.pathlike`, optional
         The output NIfTI file path.
-    write_hmxfms : :obj:`bool`, optional
-        If :obj:`True`, the head motion affines will be written out to filesystem
-        with BIDS' X5 format.
+    write_estimates : :obj:`bool`, optional
+        If :obj:`True`, the estimates are written next to the NIfTI file, into one X5
+        file: a transform per field of :attr:`~BaseDataset.ESTIMATES`, head motion first,
+        chained in the order they apply when there are several.
     order : :obj:`int`, optional
         The interpolation order to use when resampling the data.
         Defaults to 3 (cubic interpolation).
@@ -602,14 +704,17 @@ def to_nifti(
         NIfTI image written to disk.
     """
 
-    if filename is None and write_hmxfms:
-        warn("write_hmxfms is set to True, but no filename was provided.", stacklevel=2)
-        write_hmxfms = False
+    if filename is None and write_estimates:
+        warn("write_estimates is set to True, but no filename was provided.", stacklevel=2)
+        write_estimates = False
 
-    if dataset.motion_affines is not None:  # resampling is needed
+    # Once any estimate is set, every volume has a mapping
+    mappings = [dataset.get_transform(i) for i in range(len(dataset))]
+    if any(mapping is not None for mapping in mappings):  # resampling is needed
         reference = ImageGrid(shape=dataset.shape3d, affine=dataset.affine)
         resampled = np.empty_like(dataset.dataobj, dtype=dataset.dataobj.dtype)
-        xforms = LinearTransformsMapping(dataset.motion_affines, reference=reference)
+        matrices = np.stack([np.eye(4) if m is None else m for m in mappings])
+        xforms = LinearTransformsMapping(matrices, reference=reference)
 
         # This loop could be replaced by nitransforms.resampling.apply() when
         # it is fixed (bug should only affect datasets with less than 9 orientations)
@@ -622,17 +727,16 @@ def to_nifti(
                 dtype=dataset.dataobj.dtype,
             )
 
-        if filename is not None and write_hmxfms:
-            # Write the transforms of all the volumes into one X5 file
+        if filename is not None and write_estimates:
             out_root = Path(filename).absolute()
             out_root = out_root.parent / out_root.name.replace("".join(out_root.suffixes), "")
-            xforms.to_filename(out_root.with_suffix(".x5"))
+            _write_estimates(dataset, out_root.with_suffix(".x5"), reference)
     else:
         resampled = dataset.dataobj
 
-        if write_hmxfms:
+        if write_estimates:
             warn(
-                "write_hmxfms is set to True, but no motion affines were found. Skipping.",
+                "write_estimates is set to True, but no estimates were found. Skipping.",
                 stacklevel=2,
             )
 
@@ -649,3 +753,30 @@ def to_nifti(
         nii.to_filename(filename)
 
     return nii
+
+
+def _write_estimates(dataset: BaseDataset, path: Path, reference: ImageGrid) -> None:
+    """
+    Write the estimates of every volume into one X5 file.
+
+    Each field of :attr:`~BaseDataset.ESTIMATES`, up to the last one set, becomes one
+    transform (identities for a field not set), so head motion comes first and plain
+    X5 readers get it. Several fields are chained in the order they apply, so the chain
+    maps each volume as :meth:`~BaseDataset.get_transform` does.
+    """
+    names = dataset.ESTIMATES
+    last = max(i for i, name in enumerate(names) if getattr(dataset, name) is not None)
+    identities = np.repeat(np.eye(4)[None, ...], len(dataset), axis=0)
+    xforms = [
+        LinearTransformsMapping(
+            identities if getattr(dataset, name) is None else np.asarray(getattr(dataset, name)),
+            reference=reference,
+        )
+        for name in names[: last + 1]
+    ]
+    if len(xforms) == 1:
+        xforms[0].to_filename(path)
+        return
+    # A chain is added to the file it is written to, if that exists
+    path.unlink(missing_ok=True)
+    TransformChain(xforms).to_filename(path)

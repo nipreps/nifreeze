@@ -35,12 +35,21 @@ import pytest
 from nibabel.affines import from_matvec
 from nibabel.eulerangles import euler2mat
 
-import nifreeze.estimator
-import nifreeze.registration.ants as ants
+import nifreeze.registration.ants
+import nifreeze.registration.base
+from nifreeze.analysis.registration import AntsRegistration
 from nifreeze.data import dmri
 from nifreeze.estimator import Estimator
 from nifreeze.model.base import MASK_ABSENCE_WARN_MSG, TrivialModel
+from nifreeze.registration.base import AFFINE
 from nifreeze.registration.utils import displacements_within_mask
+
+
+@pytest.fixture(autouse=True)
+def ants_by_default(monkeypatch):
+    """These tests patch ANTs' helpers: estimators that name no backend build ANTs."""
+    monkeypatch.setattr(nifreeze.registration.base, "default_backend", lambda: "ants")
+
 
 EXPECTED_DWI_MOTION_SHA256 = "3ba55cc3acfd584a7738f9701724e284f54bdf72261bf535b5dae062d7c0c30e"
 
@@ -217,10 +226,8 @@ def test_proximity_estimator_trivial_model(datadir, tmp_path, p_error=20.0):
     dwi_motion = dmri.DWI.from_filename(dwi_motion_path)
     dwi_motion._filepath = tmp_path / "dwi_motion.h5"  # Prevent accidental overwriting
 
-    ground_truth_affines = (
-        np.copy(dwi_motion.motion_affines) if dwi_motion.motion_affines is not None else None
-    )
-    dwi_motion.motion_affines = None  # Erase ground truth for estimation
+    ground_truth_affines = np.copy(dwi_motion.motion) if dwi_motion.motion is not None else None
+    dwi_motion.motion = None  # Erase ground truth for estimation
 
     model = TrivialModel(dwi_motion)
     estimator = Estimator(model)
@@ -233,7 +240,7 @@ def test_proximity_estimator_trivial_model(datadir, tmp_path, p_error=20.0):
 
     # # Uncomment to see the realigned dataset
     # nt.linear.LinearTransformsMapping(
-    #     dwi_motion.motion_affines,
+    #     dwi_motion.motion,
     #     reference=b0nii,
     # ).apply(moved_nii).to_filename(tmp_path / "realigned.nii.gz")
     dwi_orig = dmri.DWI.from_filename(datadir / "dwi.h5")
@@ -254,7 +261,7 @@ def test_proximity_estimator_trivial_model(datadir, tmp_path, p_error=20.0):
                 nt.linear.Affine(est),
                 nt.linear.Affine(truth),
             ).max()
-            for est, truth in zip(dwi_motion.motion_affines, ground_truth_affines, strict=False)  # type: ignore
+            for est, truth in zip(dwi_motion.motion, ground_truth_affines, strict=False)  # type: ignore
         ]
     )
 
@@ -287,9 +294,9 @@ def test_registration_initial_transform(datadir, tmp_path, perturb):
         datadir / "dmri_data" / "motion_test_data" / "dwi_motion.h5"
     )
     dwi_motion._filepath = tmp_path / "dwi_motion.h5"  # Prevent accidental overwriting
-    assert dwi_motion.motion_affines is not None and dwi_motion.bzero is not None
+    assert dwi_motion.motion is not None and dwi_motion.bzero is not None
     index = 3
-    truth = np.array(dwi_motion.motion_affines[index])
+    truth = np.array(dwi_motion.motion[index])
     init = truth.copy()
     if perturb:
         # About 1 degree and 0.8 mm away from the truth
@@ -298,33 +305,18 @@ def test_registration_initial_transform(datadir, tmp_path, perturb):
     dwi_orig = dmri.DWI.from_filename(datadir / "dwi.h5")
     assert dwi_orig.brainmask is not None
     masknii = nb.Nifti1Image(dwi_orig.brainmask.astype(np.uint8), dwi_orig.affine, None)
-    mask_path = tmp_path / "brainmask.nii"
-    masknii.to_filename(mask_path)
 
-    fixed_path, moving_path, init_path = ants._prepare_registration_data(
-        dwi_motion.dataobj[index],
+    estimated = AntsRegistration(tmp_path)(
         dwi_motion.bzero,
+        np.asarray(dwi_motion.dataobj[index]),
         dwi_motion.affine,
+        dwi_orig.brainmask,
         index,
-        tmp_path,
-        clip="both",
-        init_affine=init,
+        init=init,
     )
-    assert init_path is not None
-    xform = ants._run_registration(
-        fixed_path,
-        moving_path,
-        index,
-        tmp_path,
-        init_affine=init_path,
-        fixedmask_path=mask_path,
-        output_transform_prefix=f"ants-{index:05d}",
-        seed=12345,
-    )
+    assert (tmp_path / f"init_{index:05d}.mat").exists()
 
-    error = displacements_within_mask(
-        masknii, nt.linear.Affine(xform.matrix), nt.linear.Affine(truth)
-    ).max()
+    error = displacements_within_mask(masknii, estimated, nt.linear.Affine(truth)).max()
     assert error < 0.2
 
 
@@ -388,7 +380,9 @@ def test_dmri_data_average_dwi_model_estimation(
 
     model_kwargs = {"b0_thres": b0_thres, "max_b": max_b, "ignore_bzero": ignore_bzero}
     # The estimator holds its own reference to the function
-    monkeypatch.setattr(nifreeze.estimator, "_run_registration", _identity_run_registration)
+    monkeypatch.setattr(
+        nifreeze.registration.ants, "_run_registration", _identity_run_registration
+    )
 
     # Create the dataset using the repository test data
     dwi_data = dmri.from_nii(dwi_data_file, **data_kwargs)
@@ -425,8 +419,8 @@ def test_dmri_data_average_dwi_model_estimation(
             seed=42,
         )
 
-    assert dwi_data.motion_affines is not None
-    aff = np.asarray(dwi_data.motion_affines)
+    assert dwi_data.motion is not None
+    aff = np.asarray(dwi_data.motion)
     assert aff.ndim == 3
     assert aff.shape[0] == len(dwi_data)
     assert aff.shape[1:] == (4, 4)
@@ -493,7 +487,9 @@ def test_dmri_data_dti_model_estimation(
     model_kwargs = {"b0_thres": b0_thres, "max_b": max_b, "ignore_bzero": ignore_bzero}
 
     # The estimator holds its own reference to the function
-    monkeypatch.setattr(nifreeze.estimator, "_run_registration", _identity_run_registration)
+    monkeypatch.setattr(
+        nifreeze.registration.ants, "_run_registration", _identity_run_registration
+    )
 
     # Create the dataset using the repository test data
     dwi_data = dmri.from_nii(dwi_data_file, **data_kwargs)
@@ -519,8 +515,8 @@ def test_dmri_data_dti_model_estimation(
             seed=42,
         )
 
-    assert dwi_data.motion_affines is not None
-    aff = np.asarray(dwi_data.motion_affines)
+    assert dwi_data.motion is not None
+    aff = np.asarray(dwi_data.motion)
     assert aff.ndim == 3
     assert aff.shape[0] == len(dwi_data)
     assert aff.shape[1:] == (4, 4)
@@ -610,7 +606,9 @@ def test_dmri_data_dki_model_estimation(
     model_kwargs = {"b0_thres": b0_thres, "max_b": max_b, "ignore_bzero": ignore_bzero}
 
     # The estimator holds its own reference to the function
-    monkeypatch.setattr(nifreeze.estimator, "_run_registration", _identity_run_registration)
+    monkeypatch.setattr(
+        nifreeze.registration.ants, "_run_registration", _identity_run_registration
+    )
 
     # Create the dataset using the repository test data
     dwi_data = dmri.from_nii(dwi_data_file, **data_kwargs)
@@ -647,8 +645,8 @@ def test_dmri_data_dki_model_estimation(
             seed=42,
         )
 
-    assert dwi_data.motion_affines is not None
-    aff = np.asarray(dwi_data.motion_affines)
+    assert dwi_data.motion is not None
+    aff = np.asarray(dwi_data.motion)
     assert aff.ndim == 3
     assert aff.shape[0] == len(dwi_data)
     assert aff.shape[1:] == (4, 4)
@@ -664,7 +662,7 @@ def test_stacked_estimators(datadir, tmp_path, monkeypatch):
         datadir / "dmri_data" / "motion_test_data" / "dwi_motion.h5"
     )
     dwi_motion._filepath = tmp_path / "dwi_motion.h5"  # Prevent accidental overwriting
-    dwi_motion.motion_affines = None  # Erase ground truth for estimation
+    dwi_motion.motion = None  # Erase ground truth for estimation
 
     def mock_iterator(*_, **kwargs):
         return []
@@ -673,7 +671,7 @@ def test_stacked_estimators(datadir, tmp_path, monkeypatch):
 
     estimator1 = Estimator(
         TrivialModel(dwi_motion),
-        ants_config="dwi-to-dwi_level0.json",
+        align_config=AFFINE,
         clip=False,
     )
     estimator2 = Estimator(

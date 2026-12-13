@@ -10,6 +10,7 @@ on:
     branches: ['main', 'maint/*']
     paths:
       - '.github/workflows/e2e.yml'
+      - '.github/actions/ants/**'
       - 'src/nifreeze/analysis/phantoms.py'
       - 'test/test_e2e_motion.py'
       - 'tools/e2e_summary.py'
@@ -17,6 +18,7 @@ on:
     branches: ['main', 'maint/*']
     paths:
       - '.github/workflows/e2e.yml'
+      - '.github/actions/ants/**'
       - 'src/nifreeze/analysis/phantoms.py'
       - 'test/test_e2e_motion.py'
       - 'tools/e2e_summary.py'
@@ -32,7 +34,6 @@ env:
   FORCE_COLOR: true
   TEST_OUTPUT_DIR: /home/runner/nifreeze-e2e/output
   ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS: 4
-  ANTSPATH: /usr/share/miniconda/bin/
   NIFREEZE_PHANTOMS: /home/runner/nifreeze-e2e/phantoms
   # Over SSH: GIN refuses anonymous HTTPS from GitHub's runners (HTTP 403)
   PHANTOMS_REPO: git@gin.g-node.org:/nipreps-data/nifreeze-trxscan.git
@@ -41,12 +42,16 @@ env:
     AAAAC3NzaC1lZDI1NTE5AAAAIPaM8/WkCBR2wIcGgVgDzmA37qKGp+c+6zjlFSS14EVZ
   # The commit of PHANTOMS_REPO that the gates of test/test_e2e_motion.py were set on
   PHANTOMS_COMMIT: 2249c4df27227071b0cacf22c33a5eafb2e0aa1d
-  # The annexed files that the tests read: the reference, its mask, and the copy with
-  # every volume moved by 2° and 2 mm (the sidecars are in git, which the clone brings)
+  # The annexed files that the tests read: the reference, its mask, the copy with every
+  # volume moved by 2° and 2 mm, the same copy with eddy currents of up to 4 mm, and the
+  # eddy currents alone, which the loader assembles it from (the sidecars are in git,
+  # which the clone brings)
   PHANTOMS_PATHS: >-
     sub-60501/dwi/sub-60501_acq-sherbrooke_rec-clean_dwi.nii.gz
     sub-60501/dwi/sub-60501_acq-sherbrooke_desc-brain_mask.nii.gz
     derivatives/perturbations/sub-60501/dwi/sub-60501_acq-sherbrooke_desc-m2s0_dwi.nii.gz
+    derivatives/perturbations/sub-60501/dwi/sub-60501_acq-sherbrooke_desc-m2s0e2_dwi.nii.gz
+    derivatives/perturbations/sub-60501/dwi/sub-60501_acq-sherbrooke_desc-e2_dwi.nii.gz
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -54,31 +59,38 @@ concurrency:
 
 jobs:
   sherbrooke:
-    name: Sherbrooke with simulated motion
+    name: Sherbrooke with simulated motion (${{ matrix.registration }})
     # Skipped on pull requests that only change documentation (#611)
     if: >-
       !(startsWith(github.head_ref, 'doc/') || startsWith(github.head_ref, 'docs/')
       || startsWith(github.event.pull_request.title, 'DOC:'))
-    runs-on: 'ubuntu-latest'
+    # ubuntu-latest (26.04) has no Miniconda to install ANTs from (#638)
+    runs-on: 'ubuntu-24.04'
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # Elastix, the default backend, on every run; ANTs only on the schedule (#718)
+        registration: ${{ fromJSON(github.event_name == 'schedule' && '["elastix", "ants"]' || '["elastix"]') }}
+    env:
+      NIFREEZE_E2E_REGISTRATION: ${{ matrix.registration }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Set up Python 3.12
+      - name: Set up Python 3.13
         id: setup-python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.13'
       - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
       - name: Install ANTs
-        run: |
-          # Override libiconv pre-installed from anaconda channel
-          # See https://github.com/conda-forge/libitk-feedstock/issues/98
-          conda install -c conda-forge ants=2.4 libitk=5.3 libiconv
+        if: matrix.registration == 'ants'
+        uses: ./.github/actions/ants
       - name: Install nifreeze
-        run: uv pip install --python "${{ steps.setup-python.outputs.python-path }}" ".[test]"
+        run: |
+          uv pip install --python "${{ steps.setup-python.outputs.python-path }}" ".[test]"
       - name: Key the phantom's cache
         id: phantoms-key
         run: |
@@ -86,7 +98,7 @@ jobs:
           echo KEY=phantoms-v1-${PHANTOMS_COMMIT}-$( sha256sum <<< "$PHANTOMS_PATHS" | cut -c 1-8 ) >> $GITHUB_OUTPUT
       - name: Restore the phantom
         id: phantoms
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.NIFREEZE_PHANTOMS }}
           key: ${{ steps.phantoms-key.outputs.KEY }}
@@ -138,20 +150,19 @@ jobs:
           retry datalad get -J4 ${PHANTOMS_PATHS}
       - name: Save the phantom
         if: steps.phantoms.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.NIFREEZE_PHANTOMS }}
           key: ${{ steps.phantoms-key.outputs.KEY }}
       - name: Run the end-to-end tests
         run: |
-          # ANTSPATH also holds conda's python: call the job's interpreter explicitly
-          export PATH=$ANTSPATH:$PATH
+          if [[ -n "${ANTSPATH:-}" ]]; then export PATH=$ANTSPATH:$PATH; fi
           mkdir -p "${TEST_OUTPUT_DIR}"
           "${{ steps.setup-python.outputs.python-path }}" -m pytest -m e2e -p no:cacheprovider \
             --junitxml="${TEST_OUTPUT_DIR}/junit.xml" test/test_e2e_motion.py
       - name: Fail on skipped tests
         run: |
-          # Without ANTs or the phantom, the tests skip, and the job would pass
+          # Without the job's backend or the phantom, the tests skip, and the job would pass
           "${{ steps.setup-python.outputs.python-path }}" - "${TEST_OUTPUT_DIR}/junit.xml" <<'EOF'
           import sys
           import xml.etree.ElementTree as ET
@@ -168,6 +179,6 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.registration }}
           path: ${{ env.TEST_OUTPUT_DIR }}/e2e
           if-no-files-found: warn

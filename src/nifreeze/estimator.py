@@ -24,33 +24,37 @@
 
 from __future__ import annotations
 
-from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import nullcontext
 from os import cpu_count
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from timeit import default_timer as timer
 from typing import TypeVar
-from warnings import warn
 
-import nibabel as nb
 import numpy as np
 from tqdm import tqdm
 from typing_extensions import Self
 
-from nifreeze.data.base import BaseDataset
-from nifreeze.data.filtering import ClippingValueError, robust_window
+from nifreeze.data.base import ESTIMATES_FIELD_ERROR_MSG, BaseDataset
 from nifreeze.model.base import BaseModel, ModelFactory, TrivialModel
-from nifreeze.registration.ants import (
-    _prepare_registration_data,
-    _run_registration,
-    _write_aligned,
-)
+from nifreeze.registration.base import AFFINE, Registration, RegistrationFactory
+from nifreeze.registration.gem import GEM
 from nifreeze.utils import iterators
 
 DatasetT = TypeVar("DatasetT", bound=BaseDataset)
 
 DEFAULT_CHUNK_SIZE: int = int(1e6)
+ALIGN_CONFIGS = {"motion": None, "eddy": AFFINE}
+"""Default registration settings by field of estimates. ``None`` takes the run's
+``align_config``, or the backend's default (:data:`~nifreeze.registration.base.RIGID`):
+a default of the estimator's own would override the run's."""
+GEM_NAME = "gem"
+"""The backend name that builds :class:`~nifreeze.registration.gem.GEM` for each run."""
+GEM_OPTIONS = ("align_config", "clip", "seed", "num_threads", "phase_encoding")
+"""The registration settings that :class:`~nifreeze.registration.gem.GEM`, built by name,
+takes from the run and the estimator."""
+GEM_ESTIMATES_ERROR_MSG = (
+    "GEM estimates the eddy currents of a DWI: give the estimator estimates='eddy', not {field!r}."
+)
+"""GEM asked for other estimates than the eddy currents error message."""
 FIT_MSG = "Fit&predict"
 REG_MSG = "Realign"
 
@@ -104,6 +108,41 @@ class Estimator:
         First volume index to process.
     stop_index : :obj:`int`, optional
         One-past-last volume index to process (``None`` = to the end).
+    backend : :obj:`~nifreeze.registration.base.Registration`, GEM or :obj:`str`, optional
+        The registration backend, or the name of one, built for each run from the
+        registration settings. :data:`~nifreeze.registration.base.BACKENDS` names those
+        that register each volume on its own (default: elastix; see
+        :func:`~nifreeze.registration.base.default_backend`);
+        ``"gem"`` (:data:`GEM_NAME`) builds :class:`~nifreeze.registration.gem.GEM`, which
+        estimates the eddy currents of every volume at once, from the settings of
+        :data:`GEM_OPTIONS`.
+    estimates : :obj:`str`, optional
+        The field of the dataset this estimator's estimates go to, one of its
+        :attr:`~nifreeze.data.base.BaseDataset.ESTIMATES`: ``"motion"`` (default), or
+        ``"eddy"`` for the eddy currents of a DWI (as ``--eddy`` does), registered
+        with :data:`~nifreeze.registration.base.AFFINE` unless ``align_config`` is
+        given (see :data:`ALIGN_CONFIGS`). Each volume is
+        registered from its mapping, every estimate composed
+        (:meth:`~nifreeze.data.base.BaseDataset.get_transform`), and the other fields'
+        estimates are factored out of the result
+        (:meth:`~nifreeze.data.base.BaseDataset.set_transform`). A backend that
+        estimates head motion and the field together
+        (:meth:`~nifreeze.registration.base.Registration.split`, such as
+        :class:`~nifreeze.registration.itk_backend.ITK` restricted to phase encoding)
+        stores both instead: the head motion it refined, and the field. With
+        :class:`~nifreeze.registration.gem.GEM` (``estimates="eddy"``
+        only), the pass predicts every volume first, all from the same data whatever
+        the update setting, then estimates one tensor for all of them. Each volume
+        keeps its head motion but for its shift along phase encoding, which the field
+        sets; a field an earlier pass estimated is factored out first, as a field zero
+        at the fit's zero point, so that its shift is not counted twice. With the instant
+        update, the view is realigned once the field is estimated.
+    **kwargs
+        Registration settings of this estimator, which take precedence over the run's
+        ``align_kwargs``: ``align_config`` (a mapping, or a file with a section per
+        backend, such as :data:`~nifreeze.registration.base.RIGID`, the default, and
+        :data:`~nifreeze.registration.base.AFFINE`), and the options of
+        :class:`~nifreeze.registration.base.Registration`.
 
     """
 
@@ -116,6 +155,8 @@ class Estimator:
         "_align_kwargs",
         "_start_index",
         "_stop_index",
+        "_backend",
+        "_estimates",
     )
 
     def __init__(
@@ -127,6 +168,8 @@ class Estimator:
         single_fit: bool = False,
         start_index: int = 0,
         stop_index: int | None = None,
+        backend: Registration | GEM | str | None = None,
+        estimates: str = "motion",
         **kwargs,
     ):
         self._model = model
@@ -135,9 +178,14 @@ class Estimator:
         self._single_fit = single_fit
         self._model_kwargs = model_kwargs or {}
         self._align_kwargs = kwargs or {}
+        default = ALIGN_CONFIGS.get(estimates)
+        if default is not None:
+            self._align_kwargs.setdefault("align_config", default)
 
         self._start_index = start_index
         self._stop_index = stop_index
+        self._backend = backend
+        self._estimates = estimates
 
     def run(self, dataset: DatasetT, **kwargs) -> Self:
         """
@@ -148,22 +196,18 @@ class Estimator:
         dataset : :obj:`~nifreeze.data.base.BaseDataset`
             The input dataset this estimator operates on.
         align_kwargs : :obj:`dict`, optional
-            Registration settings for every estimator of the chain (e.g., those of
-            ``--align-config``). The settings given to an estimator at construction
-            take precedence.
+            Registration settings for every estimator of the chain (e.g.,
+            ``{"align_config": <the file of --align-config>}``). The settings given to an
+            estimator at construction take precedence.
         clip : :obj:`str`, optional
             Clip the intensity of ``"sample"``, ``"predicted"``, ``"both"``
-            (default) or ``"none"`` of the images before registration.
-        clip_windows : :obj:`dict`, optional
-            Intensity windows by volume index. A volume's window is estimated
-            from the volume the first time it is registered, and then reused
-            for its prediction and by every later estimator of the chain.
+            (default) or ``"none"`` of the images to the sample's window before
+            registration.
         debug_dir : :obj:`os.pathlike`, optional
-            Keep the registration working files of each estimator of the chain
-            in a folder of ``debug_dir`` (instead of a temporary directory), with
-            an ``aligned_<index>.nii`` trace per volume: the registered sample
-            with its affine corrected by the estimated transform, which a viewer
-            shows on top of ``predicted_<index>.nii``.
+            Keep, in a folder of ``debug_dir`` per estimator of the chain, the images
+            each volume was registered with and an ``aligned_<index>.nii`` trace: the
+            sample with its affine corrected by the estimate, which a viewer shows on
+            top of ``predicted_<index>.nii``.
         instant_update : :obj:`bool`, optional
             Whether models train on the realigned view of the dataset (default):
             right after a volume is registered, the model sees it resampled once,
@@ -184,8 +228,22 @@ class Estimator:
             The estimator, after fitting.
 
         """
+        # Before the previous estimators of the chain run
+        if self._estimates not in dataset.ESTIMATES:
+            raise ValueError(
+                ESTIMATES_FIELD_ERROR_MSG.format(
+                    name=type(dataset).__name__,
+                    field=self._estimates,
+                    fields=", ".join(dataset.ESTIMATES),
+                )
+            )
+        gem = isinstance(self._backend, GEM) or (
+            isinstance(self._backend, str) and self._backend.lower() == GEM_NAME
+        )
+        if gem and self._estimates != "eddy":
+            raise ValueError(GEM_ESTIMATES_ERROR_MSG.format(field=self._estimates))
+
         # Shared with the previous estimators of the chain
-        windows = kwargs.setdefault("clip_windows", {})
         views = kwargs.setdefault("realigned", {})
         if self._prev is not None:
             result = self._prev.run(dataset, **kwargs)
@@ -267,20 +325,33 @@ class Estimator:
             model.fit_predict(None, **fit_pred_kwargs)
             print(f"Fitting 'single' model finished, elapsed {timer() - start}s.")
 
-        # Registration settings: the run's (shared by the chain), this estimator's, and
-        # then the run's other keyword arguments
-        kwargs = (kwargs.pop("align_kwargs", None) or {}) | self._align_kwargs | kwargs
-        kwargs.setdefault("num_threads", n_threads)
-        clip = kwargs.pop("clip", "both")
-        clipping = str(clip).lower() in ("sample", "predicted", "both", "true")
-        kwargs.pop("clip_windows", None)
-        kwargs.pop("realigned", None)
+        if gem:
+            threads = kwargs.get("num_threads") or n_threads
+            fit = self._gem(kwargs)
+            return self._fit_field(dataset, model, index_iter, fit_pred_kwargs, view, threads, fit)
 
-        work_dir = None
-        if (debug_dir := kwargs.pop("debug_dir", None)) is not None:
-            # Absolute, because nipype runs ANTs from within the working directory
-            work_dir = Path(debug_dir).absolute() / self._debug_name(model)
-            work_dir.mkdir(parents=True, exist_ok=True)
+        # The backend given, or one built from the registration settings: the run's
+        # (shared by the chain), this estimator's, and then the run's other arguments
+        registration = self._backend
+        assert not isinstance(registration, GEM)  # its pass returned above
+        if not isinstance(registration, Registration):
+            options = (kwargs.pop("align_kwargs", None) or {}) | self._align_kwargs | kwargs
+            options.pop("realigned", None)
+            debug_dir = options.pop("debug_dir", None)
+            options |= {
+                "num_threads": options.pop("num_threads", n_threads),
+                # The backends that restrict a field to phase encoding need its direction
+                "phase_encoding": options.pop(
+                    "phase_encoding", getattr(dataset, "phase_encoding", None)
+                ),
+                "debug_dir": None
+                if debug_dir is None
+                else Path(debug_dir) / self._debug_name(model),
+            }
+            # Unset options keep each backend's default
+            options = {key: value for key, value in options.items() if value is not None}
+            registration = RegistrationFactory.init(registration, **options)
+        print(f"Registration: {type(registration).__name__}.")
 
         # Calculate effective dataset length for progress bar
         if self._stop_index is not None:
@@ -288,99 +359,132 @@ class Estimator:
         else:
             dataset_length = len(dataset) - self._start_index
 
-        traces: list[Future] = []
-        with (
-            (
-                nullcontext(str(work_dir)) if work_dir is not None else TemporaryDirectory()
-            ) as tmp_dir,
-            ThreadPoolExecutor(max_workers=1) as tracer,
-        ):
-            print(f"Processing in <{tmp_dir}>")
-            ptmp_dir = Path(tmp_dir)
+        with tqdm(total=dataset_length, unit="vols.") as pbar:
+            # run an original-to-synthetic affine registration
+            for i in index_iter:
+                pbar.set_description_str(f"{FIT_MSG: <16} vol. <{i}>")
 
-            bmask_path = None
-            if dataset.brainmask is not None:
-                bmask_path = ptmp_dir / "brainmask.nii"
-                nb.Nifti1Image(
-                    dataset.brainmask.astype(np.uint8), dataset.affine, None
-                ).to_filename(bmask_path)
+                # fit the model
+                predicted = model.fit_predict(  # type: ignore[union-attr]
+                    i,
+                    **fit_pred_kwargs,
+                )
 
-            with tqdm(total=dataset_length, unit="vols.") as pbar:
-                # run an original-to-synthetic affine registration
-                for i in index_iter:
-                    pbar.set_description_str(f"{FIT_MSG: <16} vol. <{i}>")
+                # Start from the current mapping, every estimate composed (left by a
+                # previous estimator of the chain, or stored in the dataset)
+                init_affine = None
+                current = dataset.get_transform(i)
+                if current is not None:
+                    # A copy: a backend may keep it, and the dataset's changes later
+                    current = np.array(current, dtype=float)
+                    if not np.allclose(current, np.eye(4)):
+                        init_affine = current
 
-                    # fit the model
-                    predicted = model.fit_predict(  # type: ignore[union-attr]
-                        i,
-                        **fit_pred_kwargs,
-                    )
+                pbar.set_description_str(f"{REG_MSG: <16} vol. <{i}>")
+                xform = registration(
+                    predicted, dataset[i][0], dataset.affine, dataset.brainmask, i, init_affine
+                )
 
-                    volume = dataset[i][0]  # Access the target volume
-                    if clipping and i not in windows:
-                        try:
-                            windows[i] = robust_window(volume, dataset.brainmask)
-                        except ClippingValueError as exc:
-                            warn(f"Registering volume {i} without clipping: {exc}", stacklevel=2)
-                            windows[i] = None
-                    window = windows.get(i)
-
-                    # Start from the current estimate (left by a previous estimator of the
-                    # chain, or stored in the dataset)
-                    init_affine = None
-                    if dataset.motion_affines is not None:
-                        current = np.asarray(dataset.motion_affines[i], dtype=float)
-                        if not np.allclose(current, np.eye(4)):
-                            init_affine = current
-
-                    # prepare data for running ANTs
-                    predicted_path, volume_path, init_path = _prepare_registration_data(
-                        volume,
-                        predicted,
-                        dataset.affine,
-                        i,
-                        ptmp_dir,
-                        clip=clip if window is not None else "none",
-                        window=window,
-                        init_affine=init_affine,
-                    )
-
-                    pbar.set_description_str(f"{REG_MSG: <16} vol. <{i}>")
-
-                    xform = _run_registration(
-                        predicted_path,
-                        volume_path,
-                        i,
-                        ptmp_dir,
-                        init_affine=init_path,
-                        fixedmask_path=bmask_path,
-                        output_transform_prefix=f"ants-{i:05d}",
-                        **kwargs,
-                    )
-
-                    # update
-                    dataset.set_transform(i, xform.matrix)
-                    if view is not None:
-                        # Instant update: the next predictions see this volume realigned
-                        dataset.realign_into(view, i)
-                        model.update(i)
-                    if work_dir is not None:
-                        # Debugging trace, written while the next volume is registered
-                        traces.append(
-                            tracer.submit(
-                                _write_aligned,
-                                volume_path,
-                                xform.matrix,
-                                ptmp_dir / f"aligned_{i:05d}.nii",
-                            )
-                        )
-                    pbar.update()
-
-            # Surface any error raised while writing a trace
-            for trace in traces:
-                trace.result()
+                # update
+                self._store(dataset, registration, i, xform.matrix)
+                if view is not None:
+                    # Instant update: the next predictions see this volume realigned
+                    dataset.realign_into(view, i)
+                    model.update(i)
+                pbar.update()
 
         return self
+
+    def _gem(self, kwargs: dict) -> GEM:
+        """
+        The GEM given, or one built for this run (``backend="gem"``).
+
+        A GEM built by name takes the settings of :data:`GEM_OPTIONS` from the run's
+        ``align_kwargs``, then this estimator's, and then the run's other arguments.
+        """
+        if isinstance(self._backend, GEM):
+            return self._backend
+        options = (kwargs.pop("align_kwargs", None) or {}) | self._align_kwargs | kwargs
+        return GEM(**{key: options[key] for key in GEM_OPTIONS if options.get(key) is not None})
+
+    def _fit_field(
+        self,
+        dataset: BaseDataset,
+        model: BaseModel,
+        index_iter,
+        fit_pred_kwargs: dict,
+        view: BaseDataset | None,
+        num_threads: int | None,
+        fit: GEM,
+    ) -> Self:
+        """
+        The eddy-current pass with GEM: one tensor for every volume (#750).
+
+        Every volume is predicted, all from the same data (the view does not change
+        during the pass), and added to the fit with its head motion and any field an
+        earlier pass estimated; GEM then estimates the tensor, and each volume's head
+        motion and field are stored. GEM takes the dataset's phase-encoding direction and
+        the run's threads, unless it has its own.
+
+        The b-vectors come in two frames (see :ref:`gem-bvectors`). The model predicts
+        each target from the realigned view, at the b-vectors rotated by each volume's
+        head motion. GEM fits the field from the dataset's own gradient table: the
+        b-vectors as acquired, which the eddy currents follow.
+        """
+        if fit.phase_encoding is None:
+            fit.phase_encoding = getattr(dataset, "phase_encoding", None)
+        if fit.num_threads is None:
+            fit.num_threads = num_threads
+        print(f"Registration: {type(fit).__name__}.")
+
+        motion = getattr(dataset, "motion", None)
+        earlier = getattr(dataset, self._estimates, None)  # the fields of an earlier pass
+        indices = list(index_iter)
+        with tqdm(total=len(indices), unit="vols.") as pbar:
+            for i in indices:
+                pbar.set_description_str(f"{FIT_MSG: <16} vol. <{i}>")
+                predicted = model.fit_predict(i, **fit_pred_kwargs)  # type: ignore[union-attr]
+                assert predicted is not None  # a held-out volume is always predicted
+                fit.add(
+                    i,
+                    predicted,
+                    dataset[i][0],
+                    dataset.affine,
+                    dataset.brainmask,
+                    None if motion is None else motion[i],
+                    None if earlier is None else earlier[i],
+                )
+                pbar.update()
+
+        fit.fit(getattr(dataset, "gradients", None))
+        for part in fit.stops:
+            for number, stop in enumerate(part, start=1):
+                print(
+                    f"GEM stage {number}: {stop.outcome} after {stop.iterations} iterations "
+                    f"({stop.evaluations} evaluations, {stop.seconds:.0f} s), derivative "
+                    f"{stop.gradient:.2g} per volume."
+                )
+        for index, (head_motion, field) in fit.mappings().items():
+            dataset.set_estimates(index, motion=head_motion, **{self._estimates: field})
+            if view is not None:
+                dataset.realign_into(view, index)
+        return self
+
+    def _store(
+        self, dataset: BaseDataset, registration: Registration, index: int, matrix: np.ndarray
+    ) -> None:
+        """
+        Store a volume's estimate in this estimator's field of the dataset.
+
+        A backend that estimates head motion and the field together
+        (:meth:`~nifreeze.registration.base.Registration.split`) refines the head motion
+        and stores the field; otherwise the other fields are factored out of the estimate.
+        """
+        parts = registration.split(matrix, dataset.affine) if self._estimates != "motion" else None
+        if parts is None:
+            dataset.set_transform(index, matrix, self._estimates)
+        else:
+            dataset.set_estimates(index, motion=parts[0], **{self._estimates: parts[1]})
 
     def _debug_name(self, model: BaseModel) -> str:
         """Name this estimator's folder of ``debug_dir`` by position in the chain and model."""
