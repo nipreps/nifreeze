@@ -50,8 +50,18 @@ jobs:
 
     - name: Install dependencies
       run: |
-        uv pip install --system hatch .[doc]
+        uv pip install --system hatch .[doc,test]
         python -m hatch version | tail -n1
+
+    - name: Run tests in the docs
+      run: |
+        # SWIG-generated ITK bindings can segfault if these deprecation
+        # warnings are converted to errors during import.
+          pytest -W error \
+          -W 'ignore:builtin type SwigPyPacked has no __module__ attribute:DeprecationWarning' \
+          -W 'ignore:builtin type SwigPyObject has no __module__ attribute:DeprecationWarning' \
+          -W 'ignore:builtin type swigvarlink has no __module__ attribute:DeprecationWarning' \
+          -n auto docs
 
     # The citation (TeX, biber, R and cffr, about 3 minutes) changes only with
     # CITATION.cff or its script

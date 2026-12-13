@@ -113,6 +113,8 @@ dataset's motion parameter attribute.
 Corrected datasets and associated metadata are produced in standardized
 formats for downstream analysis.
 
+.. _fitting-and-prediction:
+
 Fitting and Prediction
 ^^^^^^^^^^^^^^^^^^^^^^
 

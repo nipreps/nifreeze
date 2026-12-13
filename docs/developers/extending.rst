@@ -3,90 +3,57 @@
 Extending *NiFreeze*
 ====================
 
-To extend *NiFreeze*'s functionality,
+*NiFreeze* is designed to be extensible: its modular components allow
+developers to implement custom traversal strategies (iterators) and
+predictive models while reusing the existing estimation workflow.
 
 Creating New Iterators
 ----------------------
 
-To extend *NiFreeze*'s functionality, such as implementing a custom iterator,
-follow these general steps:
+Iterators define the order in which an estimator visits dataset volumes. A
+custom iterator receives keyword arguments describing the dataset and its
+index bounds, and yields volume indices in the desired order.
 
-1. **Create a new function**: Define a new iterator function implementing the
-   desired logic.
+The following example resolves the valid index range, visits every other
+volume, and then visits the volumes skipped in the first pass:
 
-   .. code-block:: python
+.. literalinclude:: ./extending_quickstart.py
+   :language: python
+   :start-after: # docs:custom-iterator-definition-start
+   :end-before: # docs:custom-iterator-definition-end
 
-    from typing import Iterator
+To use this strategy, make the function available in
+``nifreeze.utils.iterators`` and pass its name without the ``_iterator``
+suffix to the estimator. The estimator resolves ``"alternating"`` to
+``alternating_iterator``:
 
-    def my_iterator(**kwargs) -> Iterator[int]:
-        # Size is the number of volumes in the dataset
-        size = get_size(**kwargs)
-
-        # Implement custom iteration logic
-        index_order = establish_order(size)
-
-        return (x for x in index_order)
-
-
-1. **Integrate the function**: Incorporate the newly created iterator into the
-   *NiFreeze* workflow by updating the configuration or pipeline definitions to
-   utilize your new implementation.
-
-   .. code-block:: python
-
-    list(my_iterator(10))
-
-
-1. **Test the Implementation**: Ensure that your custom class functions as intended by
-   running unit tests and validating the outputs against expected results.
+.. literalinclude:: ./extending_quickstart.py
+   :language: python
+   :start-after: # docs:custom-iterator-use-start
+   :end-before: # docs:custom-iterator-use-end
+   :dedent: 4
 
 Creating New Models
 -------------------
+Create a model by subclassing :class:`~nifreeze.model.base.BaseModel` and
+implementing ``fit_predict(index, **kwargs)``. The method returns a 3D
+prediction for the requested volume and supports single-fit mode when
+``index`` is :obj:`None`. See :ref:`fitting-and-prediction` for details.
 
-To implement a new model:
+The following example predicts a volume from its immediate neighbors. It
+inherits :meth:`~nifreeze.model.base.BaseModel.update` and
+:meth:`~nifreeze.model.base.BaseModel.set_dataset` from the base class.
+Models with different data-handling needs may override these methods.
 
-1. Subclass the :class:`~nifreeze.model.base.BaseModel` class.
-1. Implement the ``fit(data)`` method, which returns a 3D volume.
-1. Register the model in your pipeline or CLI wrapper.
+.. literalinclude:: ./extending_quickstart.py
+   :language: python
+   :start-after: # docs:custom-model-definition-start
+   :end-before: # docs:custom-model-definition-end
 
-Example: Extrapolation model
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Instantiate the model with a dataset and pass it to an estimator:
 
-.. code-block:: python
-
-    from nifreeze.data.base import BaseDataset
-    from nifreeze.model.base import BaseModel
-
-    class ExtrapolationModel(BaseModel):
-        """Model a volume extrapolating across training volumes."""
-
-        __slots__ = {
-            "_param1": "Parameter 1",
-            "_param2": "Parameter 2",
-        }
-
-        def __init__(self, dataset: BaseDataset, param1: float, param2: float, **kwargs):
-
-            super().__init__(dataset, **kwargs)
-
-            self._param1 = param1
-            self._param2 = param2
-
-        def _fit(self, index, n_jobs=None, **kwargs):
-            # Fit the data
-            pass
-
-        def fit_predict(self, index: int, **kwargs):
-            # Compute prediction
-            return pred
-
-so ``fit_predict`` is suitable for case where the model is fit only once per iteration, and ``predict`` is for cases where
-the model is fit across multiple volumes in each iteration.
-
-Usage
-^^^^^
-
-.. code-block:: python
-
-    model = ExtrapolationModel()
-    result = model.fit(data, index=3)
+.. literalinclude:: ./extending_quickstart.py
+   :language: python
+   :start-after: # docs:custom-model-use-start
+   :end-before: # docs:custom-model-use-end
+   :dedent: 4
