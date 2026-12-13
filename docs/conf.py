@@ -316,21 +316,84 @@ intersphinx_mapping = {
 
 # -- Special functions -------------------------------------------------------
 import inspect
+from collections.abc import Callable
+from typing import Protocol, cast
+
+import attrs
+
+
+class _AttrsField(Protocol):
+    """Runtime attrs field metadata missing from the installed stubs."""
+
+    alias: str | None
+    init: bool
+    default: object
+
+
+class _AttrsFactory(Protocol):
+    """The callable stored in an attrs Factory wrapper."""
+
+    factory: Callable[..., object]
+
+
+class _FactoryLabel:
+    """Display a factory's name without calling it."""
+
+    def __init__(self, factory):
+        self.name = getattr(factory, "__qualname__", type(factory).__qualname__)
+
+    def __repr__(self):
+        return f"<factory: {self.name}>"
 
 
 def autodoc_process_signature(app, what, name, obj, options, signature, return_annotation):
-    """Replace the class signature by the signature from cls.__init__"""
+    """Sphinx hook: post-process rendered signatures.
+
+    Replaces the class signature by the signature from cls.__init__
+    and renders attrs factory defaults by name without invoking them.
+    """
 
     # ``None`` leaves the signature as it is. Sphinx 9 fails on a replacement for an
-    # object it has no signature for (e.g., ``typing.TypeVar``, imported by a module).
+    # object it has no signature for (e.g., ``typing.TypeVar``, imported by a module)
     if what != "class" or signature is None:
         return None
+
     try:
-        return str(inspect.signature(obj.__init__)), return_annotation
+        sig = inspect.signature(obj.__init__)
     except (TypeError, ValueError):
         # ``inspect.signature`` cannot read every ``__init__``
         return None
 
+    if attrs.has(obj):
+        # The stubs describe Factory as a function, but at runtime it is a class.
+        factory_type = cast(type, attrs.Factory)
+        factories: dict[str, Callable[..., object]] = {}
+
+        for field in attrs.fields(obj):
+            # The installed stubs do not expose the field's initializer alias.
+            attribute = cast(_AttrsField, field)
+            default = attribute.default
+            if (
+                attribute.init
+                and attribute.alias is not None
+                and isinstance(default, factory_type)
+            ):
+                # The runtime check ensures this default is a Factory wrapper.
+                factories[attribute.alias] = cast(_AttrsFactory, default).factory
+
+        # Replace attrs' NOTHING placeholder without calling the factory.
+        # Aliases match initializer parameter names, including private fields.
+        parameters = [
+            param.replace(default=_FactoryLabel(factories[param.name]))
+            if param.name in factories and repr(param.default) == "NOTHING"
+            else param
+            for param in sig.parameters.values()
+        ]
+        sig = sig.replace(parameters=parameters)
+
+    return str(sig), return_annotation
+
 
 def setup(app):
+    """Register the signature handler with Sphinx."""
     app.connect("autodoc-process-signature", autodoc_process_signature)
