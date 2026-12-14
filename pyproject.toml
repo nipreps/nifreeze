@@ -167,7 +167,7 @@ check_untyped_defs = true
 # The prediction-gallery package lives under docs/ (docs tooling, not shipped).
 mypy_path = "docs/sphinxext"
 # Environments and dashboards that asv builds when the benchmarks run locally
-exclude = ["^benchmarks/env/", "^benchmarks/html/"]
+exclude = ["^benchmarks/env/", "^benchmarks/html/", "^docs/conftest.py"]
 
 [[tool.mypy.overrides]]
 module = [
