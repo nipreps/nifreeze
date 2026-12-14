@@ -53,6 +53,13 @@ jobs:
         uv pip install --system hatch .[doc,test]
         python -m hatch version | tail -n1
 
+    - name: Install bats-core and test doc bash snippets
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y --no-install-recommends bats
+        bats docs/test_installation.bats
+        bats docs/developers/test_dev_workflow.bats
+
     - name: Run tests in the docs
       run: |
         # SWIG-generated ITK bindings can segfault if these deprecation
