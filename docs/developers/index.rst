@@ -12,9 +12,11 @@ Set up for Development
 
 Install the appropriate modules:
 
-.. code-block:: bash
-
-   pip install .[test, doc, style, contributing]
+.. literalinclude:: ./dev_workflow.sh
+   :language: bash
+   :start-after: [installation-start]
+   :end-before: [installation-end]
+   :dedent: 0
 
 Download data from OSF, OpenNeuro, etc.:
 
@@ -38,13 +40,13 @@ The `Docs workflow <https://github.com/nipreps/nifreeze/blob/main/.github/workfl
 Please, do not commit manually to ``gh-pages``: each deploy replaces it with a single commit, without history (``.github/actions/gh-pages-deploy``).
 The same workflow builds the documentation of every pull request, and the job summary links the HTML (the ``docs-html`` artifact).
 
-To build the documentation locally::
+To build the documentation locally:
 
-  cd <nifreeze-repository>/
-  pip install -e .[doc]
-  python -m hatch version  # This will generate ``src/nifreeze/_version.py``
-  python tools/fetch_gallery.py  # The gallery's pages (needs ``gh auth``); placeholders otherwise
-  make -C docs/ html
+.. literalinclude:: ./dev_workflow.sh
+   :language: bash
+   :start-after: [documentation-build-start]
+   :end-before: [documentation-build-end]
+   :dedent: 0
 
 The citation page includes ``docs/_static/citation.txt``, which CI generates from ``CITATION.cff``
 (``.github/scripts/generate_citation_artifact.sh``).
@@ -75,9 +77,13 @@ rotations and translations in ``test_ANTs_config_b0``.
 A plain ``pytest`` runs them.
 The test workflow deselects them on pull requests and pushes, and runs them weekly and
 on demand.
-To deselect them locally::
+To deselect them locally:
 
-  pytest -m "not e2e and not slow"
+.. literalinclude:: ./dev_workflow.sh
+   :language: bash
+   :start-after: [deselect-e2e-slow-tests-start]
+   :end-before: [deselect-e2e-slow-tests-end]
+   :dedent: 0
 
 End-to-end tests
 ----------------
@@ -89,9 +95,13 @@ On a copy with eddy currents too, it runs a cascade of models and then an
 eddy-current pass (``--eddy``), and compares the head motion, the eddy currents and
 the whole mapping with their ground truth.
 These tests are deselected by default. They register with the default backend, or
-with the one ``NIFREEZE_E2E_REGISTRATION`` names, and run with::
+with the one ``NIFREEZE_E2E_REGISTRATION`` names, and run with:
 
-  NIFREEZE_E2E_REGISTRATION=ants pytest -m e2e test/test_e2e_motion.py
+.. literalinclude:: ./dev_workflow.sh
+   :language: bash
+   :start-after: [e2e-tests-start]
+   :end-before: [e2e-tests-end]
+   :dedent: 0
 
 The *End-to-end tests* workflow runs them weekly, on demand, and on pull requests
 that change them, and lists the errors of every model and of the cascade in its job
