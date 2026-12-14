@@ -60,8 +60,14 @@ jobs:
 
     - name: Install dependencies
       run: |
-        uv pip install --system hatch .[doc]
+        uv pip install --system hatch pytest .[doc]
         python -m hatch version | tail -n1
+
+    - name: Install bats-core and test doc bash snippets
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y --no-install-recommends bats
+        bats docs/developers/test_dev_workflow.bats
 
     # The citation (TeX, biber, R and cffr, about 3 minutes) changes only with
     # CITATION.cff or its script
