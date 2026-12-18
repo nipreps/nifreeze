@@ -21,6 +21,23 @@ repos:
       - id: ruff-check
         args: [--fix, --show-fixes]
       - id: ruff-format
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: 43728187883193f21b390f1d150b9e4c032f167a  # v2.5.0
+    hooks:
+      - id: mypy
+        entry: tox -e typecheck
+        language: system
+        args: [ ]
+        pass_filenames: false
+        always_run: true
+  - repo: https://github.com/codespell-project/codespell
+    rev: 57b21406f092110c18776e39b0bda50d37c945c8  # v2.4.3
+    hooks:
+      - id: codespell
+        entry: tox -e spellcheck
+        language: system
+        pass_filenames: false
+        always_run: true
   - repo: https://github.com/pre-commit/pygrep-hooks
     rev: 3a6eb0fadf60b3cccfd80bad9dbb6fae7e47b316  # v1.10.0
     hooks:
