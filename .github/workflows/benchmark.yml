@@ -38,6 +38,7 @@ permissions:
 env:
   ASV_CONFIG: benchmarks/asv.conf.json
   ASV_MACHINE: gha
+  PYTHONHASHSEED: "0"
   # One BLAS/OpenMP thread, so CPU time is not inflated by spinning threads
   OPENBLAS_NUM_THREADS: 1
   MKL_NUM_THREADS: 1
