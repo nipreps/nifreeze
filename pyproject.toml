@@ -163,6 +163,8 @@ version-file = "src/nifreeze/_version.py"
 #
 
 [tool.mypy]
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+warn_unreachable = true
 check_untyped_defs = true
 # The prediction-gallery package lives under docs/ (docs tooling, not shipped).
 mypy_path = "docs/sphinxext"
