@@ -55,7 +55,7 @@ PET '{attribute}' length does not match number of frames: \
 expected {n_frames} values, found {attr_len}."""
 """PET attribute shape mismatch error message."""
 
-TEMPORAL_ATTRIBUTE_INCONSISTENCY_ERROR_MSG = """\
+TIMING_ATTRIBUTE_INCONSISTENCY_ERROR_MSG = """\
 PET 'total_duration' cannot be smaller than last 'midframe' value: \
 found {total_duration} and {last_midframe}."""
 """PET attribute inconsistency error message."""
@@ -246,7 +246,7 @@ class PET(BaseDataset[np.ndarray]):
         # Ensure that the total duration is larger than last midframe
         if self.total_duration <= self.midframe[-1]:
             raise ValueError(
-                TEMPORAL_ATTRIBUTE_INCONSISTENCY_ERROR_MSG.format(
+                TIMING_ATTRIBUTE_INCONSISTENCY_ERROR_MSG.format(
                     total_duration=self.total_duration,
                     last_midframe=self.midframe[-1],
                 )

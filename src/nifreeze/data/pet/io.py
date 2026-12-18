@@ -29,12 +29,12 @@ import numpy as np
 from nibabel.spatialimages import SpatialImage
 
 from nifreeze.data.pet.base import PET
-from nifreeze.data.pet.utils import compute_temporal_markers
+from nifreeze.data.pet.utils import compute_timing_markers
 from nifreeze.data.utils import to_time_first
 from nifreeze.utils.ndimage import get_data, load_api
 
-TEMPORAL_FILE_KEY_ERROR_MSG = "{key} key not found in temporal file"
-"""PET temporal file key error message."""
+TIMING_FILE_KEY_ERROR_MSG = "{key} key not found in timing file"
+"""PET timing file key error message."""
 
 FRAME_TIME_START_KEY = "FrameTimesStart"
 """PET frame time start key."""
@@ -42,7 +42,7 @@ FRAME_TIME_START_KEY = "FrameTimesStart"
 
 def from_nii(
     filename: Path | str,
-    temporal_file: Path | str,
+    timing_file: Path | str,
     brainmask_file: Path | str | None = None,
 ) -> PET:
     """
@@ -52,8 +52,8 @@ def from_nii(
     ----------
     filename : :obj:`os.pathlike`
         The NIfTI file.
-    temporal_file : :obj:`os.pathlike`
-        A JSON file containing temporal data. It must at least contain
+    timing_file : :obj:`os.pathlike`
+        A JSON file containing timing data. It must at least contain
         ``FrameTimesStart`` data.
     brainmask_file : :obj:`os.pathlike`, optional
         A brainmask NIfTI file. If provided, will be loaded and
@@ -79,13 +79,13 @@ def from_nii(
     fulldata = to_time_first(get_data(img))
     img.uncache()  # drop nibabel's cached copy of the volumes-last array
 
-    # 2) Load the temporal data
-    with open(temporal_file, "r") as f:
-        temporal_attrs = json.load(f)
+    # 2) Load the timing data
+    with open(timing_file, "r") as f:
+        timing_attrs = json.load(f)
 
-    frame_time = temporal_attrs.get(FRAME_TIME_START_KEY, None)
+    frame_time = timing_attrs.get(FRAME_TIME_START_KEY, None)
     if frame_time is None:
-        raise RuntimeError(TEMPORAL_FILE_KEY_ERROR_MSG.format(key=FRAME_TIME_START_KEY))
+        raise RuntimeError(TIMING_FILE_KEY_ERROR_MSG.format(key=FRAME_TIME_START_KEY))
 
     # 3) If a brainmask_file was provided, load it
     brainmask_data = None
@@ -93,8 +93,8 @@ def from_nii(
         mask_img = load_api(brainmask_file, SpatialImage)
         brainmask_data = np.asanyarray(mask_img.dataobj, dtype=bool)
 
-    # 4) Compute temporal attributes
-    midframe, total_duration = compute_temporal_markers(np.asarray(frame_time))
+    # 4) Compute timing attributes
+    midframe, total_duration = compute_timing_markers(np.asarray(frame_time))
 
     # 5) Create and return the PET instance
     return PET(
