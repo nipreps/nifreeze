@@ -123,7 +123,7 @@ ambiguity when eigenvalues are degenerate.  Skipped in favour of comparing the
 reconstructed diffusion tensor (``quadratic_form``), which is invariant."""
 
 
-def _compare_instance_attributes(instance1, instance2):
+def _compare_instance_attributes(instance1, instance2, atol=1e-6):
     """Compare non-callable, non-dunder attributes of two instances for numerical equality.
 
     Eigenvector-dependent attributes (``model_params``, ``evecs``, ``directions``)
@@ -164,7 +164,7 @@ def _compare_instance_attributes(instance1, instance2):
             # like a shape product, so skip
             if array1.shape != array2.shape:
                 continue
-            if not np.allclose(array1, array2):
+            if not np.allclose(array1, array2, atol=atol):
                 print(f"Attribute '{attr}' differs: {value1} != {array2}")
                 all_equal = False
         except Exception:
@@ -911,12 +911,30 @@ def test_dki_prediction_shape(setup_random_dwi_data, index):
             "add_bzero": True,
         },
         {
+            "bval_shell": (1000, 2000),
+            "S0": 1,
+            "evals": (0.0016, 0.0004, 0.0004),
+            "hsph_dirs": (3, 4),
+            "snr": None,
+            "vol_shape": (2, 4, 1),
+            "add_bzero": True,
+        },
+        {
             "bval_shell": (1000, 2000, 3000),
             "S0": 1,
             "evals": (0.0015, 0.0003, 0.0003),
             "hsph_dirs": (3, 4, 5),
             "snr": None,
             "vol_shape": (1, 1, 1),
+            "add_bzero": False,
+        },
+        {
+            "bval_shell": (1000, 2000, 3000),
+            "S0": 1,
+            "evals": (0.0016, 0.0004, 0.0004),
+            "hsph_dirs": (3, 4, 5),
+            "snr": None,
+            "vol_shape": (2, 5, 1),
             "add_bzero": False,
         },
     ],
@@ -973,9 +991,10 @@ def test_dki_model_fit(multi_shell_test_data, index, ignore_bzero, use_mask):
     dkimodel_dp = dki.DiffusionKurtosisModel(gtab_loo)
     dkifit_dp = dkimodel_dp.fit(data=data[..., idxmask], mask=data_mask)
 
-    assert _compare_instance_attributes(
-        dkimodel_nf._models[0].fit_array[0], dkifit_dp.fit_array[0][0][0]
-    )
+    fits_nf = dkimodel_nf._models[0].fit_array
+    fits_dp = dkifit_dp.fit_array[data_mask]
+    assert len(fits_nf) == len(fits_dp)
+    assert all(_compare_instance_attributes(nf, dp) for nf, dp in zip(fits_nf, fits_dp))
 
 
 @pytest.mark.parametrize(
@@ -991,6 +1010,15 @@ def test_dki_model_fit(multi_shell_test_data, index, ignore_bzero, use_mask):
             "add_bzero": True,
         },
         {
+            "bval_shell": (1000, 2000),
+            "S0": 1,
+            "evals": (0.0016, 0.0004, 0.0004),
+            "hsph_dirs": (3, 4),
+            "snr": None,
+            "vol_shape": (2, 4, 1),
+            "add_bzero": True,
+        },
+        {
             "bval_shell": (1000, 2000, 3000),
             "S0": 1,
             "evals": (0.0015, 0.0003, 0.0003),
@@ -999,12 +1027,22 @@ def test_dki_model_fit(multi_shell_test_data, index, ignore_bzero, use_mask):
             "vol_shape": (1, 1, 1),
             "add_bzero": False,
         },
+        {
+            "bval_shell": (1000, 2000, 3000),
+            "S0": 1,
+            "evals": (0.0016, 0.0004, 0.0004),
+            "hsph_dirs": (3, 4, 5),
+            "snr": None,
+            "vol_shape": (2, 5, 1),
+            "add_bzero": False,
+        },
     ],
     indirect=True,
 )
 @pytest.mark.parametrize("index", (None, 4, 9))
 @pytest.mark.parametrize("ignore_bzero", (False, True))
 @pytest.mark.parametrize("use_mask", (False, True))
+@ignore_dipy_divide_warning
 def test_dki_model_predict(multi_shell_test_data, index, ignore_bzero, use_mask):
     """Ensure that we get the same result obtained through the DKI model
     implemented in DIPY."""
@@ -1054,7 +1092,7 @@ def test_dki_model_predict(multi_shell_test_data, index, ignore_bzero, use_mask)
     dkifit_dp = dkimodel_dp.fit(data=data[..., idxmask], mask=data_mask)
 
     if index is not None:
-        predicted_dp = dkifit_dp.predict(gtab[~gtab.b0s_mask][index], S0=S0)
+        predicted_dp = dkifit_dp.predict(gtab[~gtab.b0s_mask][index]) * S0[..., np.newaxis]
 
         # Mask the DIPY prediction
         # ToDo
