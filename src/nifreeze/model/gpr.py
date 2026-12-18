@@ -187,12 +187,12 @@ class DiffusionGPR(GaussianProcessRegressor):
 
     _parameter_constraints = {
         "kernel": [None, Kernel],
-        "alpha": [Interval(Real, 0, None, closed="left"), np.ndarray],  # type: ignore
-        "optimizer": [StrOptions(SUPPORTED_OPTIMIZERS), callable, None],  # type: ignore
-        "n_restarts_optimizer": [Interval(Integral, 0, None, closed="left")],  # type: ignore
+        "alpha": [Interval(Real, 0, None, closed="left"), np.ndarray],  # type: ignore[abstract]
+        "optimizer": [StrOptions(SUPPORTED_OPTIMIZERS), callable, None],  # type: ignore[abstract]
+        "n_restarts_optimizer": [Interval(Integral, 0, None, closed="left")],  # type: ignore[abstract]
         "copy_X_train": ["boolean"],
         "normalize_y": ["boolean"],
-        "n_targets": [Interval(Integral, 1, None, closed="left"), None],  # type: ignore
+        "n_targets": [Interval(Integral, 1, None, closed="left"), None],  # type: ignore[abstract]
         "random_state": ["random_state"],
     }
 
@@ -331,11 +331,11 @@ class ExponentialKriging(Kernel):
 
     @property
     def hyperparameter_a(self) -> Hyperparameter:
-        return Hyperparameter("beta_a", "numeric", self.a_bounds)  # type: ignore
+        return Hyperparameter("beta_a", "numeric", self.a_bounds)  # type: ignore[arg-type, call-arg]
 
     @property
     def hyperparameter_l(self) -> Hyperparameter:
-        return Hyperparameter("beta_l", "numeric", self.l_bounds)  # type: ignore
+        return Hyperparameter("beta_l", "numeric", self.l_bounds)  # type: ignore[arg-type, call-arg]
 
     def __call__(
         self, X: np.ndarray, Y: np.ndarray | None = None, eval_gradient: bool = False
@@ -437,11 +437,11 @@ class SphericalKriging(Kernel):
 
     @property
     def hyperparameter_a(self) -> Hyperparameter:
-        return Hyperparameter("beta_a", "numeric", self.a_bounds)  # type: ignore
+        return Hyperparameter("beta_a", "numeric", self.a_bounds)  # type: ignore[arg-type, call-arg]
 
     @property
     def hyperparameter_l(self) -> Hyperparameter:
-        return Hyperparameter("beta_l", "numeric", self.l_bounds)  # type: ignore
+        return Hyperparameter("beta_l", "numeric", self.l_bounds)  # type: ignore[arg-type, call-arg]
 
     def __call__(
         self, X: np.ndarray, Y: np.ndarray | None = None, eval_gradient: bool = False

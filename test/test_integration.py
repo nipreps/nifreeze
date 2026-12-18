@@ -246,7 +246,7 @@ def test_proximity_estimator_trivial_model(datadir, tmp_path, p_error=20.0):
     dwi_orig = dmri.DWI.from_filename(datadir / "dwi.h5")
     has_mask = dwi_orig.brainmask is not None
     masknii = nb.Nifti1Image(
-        dwi_orig.brainmask.astype(np.uint8)  # type: ignore
+        dwi_orig.brainmask.astype(np.uint8)  # type: ignore[union-attr]
         if has_mask
         else np.ones(dwi_orig.shape3d, dtype=np.uint8),
         dwi_orig.affine,
@@ -261,7 +261,7 @@ def test_proximity_estimator_trivial_model(datadir, tmp_path, p_error=20.0):
                 nt.linear.Affine(est),
                 nt.linear.Affine(truth),
             ).max()
-            for est, truth in zip(dwi_motion.motion, ground_truth_affines, strict=False)  # type: ignore
+            for est, truth in zip(dwi_motion.motion, ground_truth_affines, strict=False)  # type: ignore[call-overload]
         ]
     )
 
@@ -272,7 +272,7 @@ def test_proximity_estimator_trivial_model(datadir, tmp_path, p_error=20.0):
                 ~nt.linear.Affine(truth),
                 nt.linear.Affine(np.eye(4)),
             ).max()
-            for truth in ground_truth_affines  # type: ignore
+            for truth in ground_truth_affines  # type: ignore[union-attr]
         ]
     )
 

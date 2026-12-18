@@ -206,14 +206,14 @@ class PET(BaseDataset[np.ndarray]):
         default=None,
         repr=_data_repr,
         eq=attrs.cmp_using(eq=_cmp),
-        converter=attrs.Converter(format_array_like, takes_field=True),  # type: ignore
+        converter=attrs.Converter(format_array_like, takes_field=True),  # type: ignore[misc]
         validator=validate_1d_array,
     )
     """A (N,) numpy array specifying the midpoint timing of each sample or frame."""
     total_duration: float = attrs.field(
         default=None,
         repr=True,
-        converter=attrs.Converter(format_scalar_like, takes_field=True),  # type: ignore
+        converter=attrs.Converter(format_scalar_like, takes_field=True),  # type: ignore[assignment, misc]
         validator=attrs.validators.optional(attrs.validators.instance_of(float)),
     )
     """A float representing the total duration of the dataset."""
