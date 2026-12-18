@@ -50,7 +50,7 @@ import csv
 import json
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 import numpy as np
 from experiments import holm, paired_comparison
@@ -61,6 +61,18 @@ BASELINE = "ants"
 """Today's ANTs path."""
 MARGIN = 0.01
 """The margin of the comparisons, in voxels."""
+
+
+class Configuration(TypedDict):
+    failures: int
+    not_worse_median: bool
+    not_worse_tail: bool
+    better_somewhere: bool
+    faster_than_ants: bool | None
+    passes: bool
+    accurate: bool
+    median_difference: float
+    seconds: float
 
 
 def read(path: Path) -> list[dict[str, Any]]:
@@ -129,7 +141,7 @@ def decide(rows: list[dict[str, Any]], voxel: float) -> dict[str, Any]:
     for comparison in comparisons:
         if comparison["reference"] == REFERENCE:
             verdicts[comparison["candidate"]][comparison["fixed"]] = comparison
-    configurations = {}
+    configurations: dict[str, Configuration] = {}
     for arm in candidates:
         each = verdicts[arm]
         median = all(each[k]["verdict"] in ("better", "not worse") for k in fixed)

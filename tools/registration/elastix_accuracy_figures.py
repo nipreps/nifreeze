@@ -62,7 +62,7 @@ import argparse
 import csv
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 import numpy as np
 from experiments import holm, paired_comparison
@@ -80,6 +80,16 @@ STAGES = ("rigid", "affine")
 FIXED = ("oracle", "unmoved", "moved")
 MARGIN = 0.01
 """The margin of the comparisons, in voxels."""
+
+
+class Rules(TypedDict):
+    worse: list[dict[str, Any]]
+    inconclusive: list[dict[str, Any]]
+    failures: int
+    beyond_more: list[dict[str, Any]]
+    repeated: int
+    repeated_same: int
+    slower: list[dict[str, Any]]
 
 
 def read(path: Path) -> list[dict[str, Any]]:
@@ -163,7 +173,7 @@ def _stage(rows: list[dict[str, Any]], protocol: str, stage: str) -> dict[str, A
 
 def decide(results: dict[str, tuple[list[dict[str, Any]], float, Any]]) -> dict[str, Any]:
     """Apply the decision rules to each protocol's rows, voxel size (mm) and estimates."""
-    cells = [
+    cells: list[dict[str, Any]] = [
         {"protocol": protocol, "stage": stage, "fixed": fixed}
         | compare(rows, stage, fixed, MARGIN * voxel)
         | {"margin_mm": MARGIN * voxel}
@@ -183,7 +193,7 @@ def decide(results: dict[str, tuple[list[dict[str, Any]], float, Any]]) -> dict[
     again, same = sum(n for n, _ in counts), sum(s for _, s in counts)
 
     verdicts = [cell["verdict"] for cell in cells]
-    rules = {
+    rules: Rules = {
         "worse": [c for c in cells if c["verdict"] == "worse"],
         "inconclusive": [c for c in cells if c["verdict"] == "inconclusive"],
         "failures": sum(s["failures"][CANDIDATE] for s in stages),
