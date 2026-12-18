@@ -60,7 +60,7 @@ jobs:
 
     - name: Install dependencies
       run: |
-        uv pip install --system hatch .[doc]
+        uv pip install --system hatch . --group doc
         python -m hatch version | tail -n1
 
     # The citation (TeX, biber, R and cffr, about 3 minutes) changes only with
