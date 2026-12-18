@@ -340,7 +340,7 @@ def test_kernel(repodata, covariance):
 def test_unknown_optimizer():
     # Create a GPR with an optimizer string that is not supported
     optimizer = "bad-optimizer"
-    gp = gpr.DiffusionGPR(optimizer=optimizer)  # type: ignore
+    gp = gpr.DiffusionGPR(optimizer=optimizer)  # type: ignore[arg-type]
 
     # A minimal objective function (will not be called by this test path)
     def obj_func(theta, eval_gradient):
