@@ -25,7 +25,7 @@
 from __future__ import annotations
 
 from numbers import Integral, Real
-from typing import Callable, Literal, Mapping, Optional, Sequence, Union
+from typing import Any, Callable, Literal, Mapping, Sequence, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -183,7 +183,7 @@ class DiffusionGPR(GaussianProcessRegressor):
 
     """
 
-    optimizer: Optional[Union[StrOptions, Callable, None]] = None
+    optimizer: str | Callable | None = None
 
     _parameter_constraints = {
         "kernel": [None, Kernel],
@@ -201,7 +201,7 @@ class DiffusionGPR(GaussianProcessRegressor):
         kernel: Kernel | None = None,
         *,
         alpha: float = 0.5,
-        optimizer: Literal["fmin_l_bfgs_b"] | Callable | None = "fmin_l_bfgs_b",
+        optimizer: str | Callable | None = "fmin_l_bfgs_b",
         n_restarts_optimizer: int = 0,
         copy_X_train: bool = True,
         normalize_y: bool = True,
@@ -219,7 +219,7 @@ class DiffusionGPR(GaussianProcessRegressor):
         super().__init__(
             kernel,
             alpha=alpha,
-            optimizer=optimizer,
+            optimizer=cast(Literal["fmin_l_bfgs_b"] | Callable[..., Any] | None, optimizer),
             n_restarts_optimizer=n_restarts_optimizer,
             normalize_y=normalize_y,
             copy_X_train=copy_X_train,
@@ -242,9 +242,9 @@ class DiffusionGPR(GaussianProcessRegressor):
         initial_theta: np.ndarray,
         bounds: Sequence[tuple[float, float]] | Bounds,
     ) -> tuple[float, float]:
-        options = {}
+        options: dict[str, Any] = {}
         if self.optimizer == "fmin_l_bfgs_b":
-            from sklearn.utils.optimize import _check_optimize_result  # type: ignore
+            from sklearn.utils.optimize import _check_optimize_result  # type: ignore[attr-defined]
 
             for name in LBFGS_CONFIGURABLE_OPTIONS:
                 if (value := getattr(self, name, None)) is not None:
