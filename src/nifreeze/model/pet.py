@@ -243,7 +243,7 @@ class BSplinePETModel(BasePETModel):
         # Generate a time mask for the frames to fit
         x_mask = np.ones(len(self._dataset), dtype=bool)
 
-        x_mask[index] = False if index is not None else x_mask[index]
+        x_mask[index] = False
         x = self._dataset.midframe[x_mask].tolist()
 
         # A.shape = (T, K - 4); t= n. timepoints, K= n. knots (with padding)
@@ -266,8 +266,7 @@ class BSplinePETModel(BasePETModel):
 
         # Generate an interpolation time mask
         interp_mask = np.zeros(len(self._dataset), dtype=bool)
-        interp_index = index if index is not None else slice(0, len(interp_mask))
-        interp_mask[interp_index] = True
+        interp_mask[index] = True
 
         A = BSpline.design_matrix(
             self._dataset.midframe[interp_mask], self._t, k=self._order, extrapolate=False
