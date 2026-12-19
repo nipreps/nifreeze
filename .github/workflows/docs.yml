@@ -60,8 +60,12 @@ jobs:
 
     - name: Install dependencies
       run: |
-        uv pip install --system hatch .[doc]
+        uv pip install --system hatch .[doc,test]
         python -m hatch version | tail -n1
+
+    - name: Run tests in the docs
+      run: |
+          pytest docs
 
     # The citation (TeX, biber, R and cffr, about 3 minutes) changes only with
     # CITATION.cff or its script
