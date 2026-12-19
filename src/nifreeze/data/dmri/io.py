@@ -269,9 +269,11 @@ def to_nifti(
                 stacklevel=2,
             )
     else:
+        bzero = dwi.bzero
+        assert bzero is not None
         # Prepend the b=0 to the volumes written, which are resampled if motion was estimated
         volumes = np.asanyarray(nii.dataobj)
-        data = np.concatenate((dwi.bzero[..., np.newaxis], volumes), axis=-1)  # type: ignore
+        data = np.concatenate((bzero[..., np.newaxis], volumes), axis=-1)
         nii = nb.Nifti1Image(data, nii.affine, nii.header)
         # And its null gradient to their gradients, rotated if motion was estimated
         bvals = np.concatenate((np.zeros(1), bvals))
