@@ -164,7 +164,6 @@ class DiffusionGPR(GaussianProcessRegressor):
     follows (Eq. (16) in :footcite:p:`andersson_non-parametric_2015`):
 
     .. math::
-        \begin{equation}
         \mathbf{K} = \left[
         \begin{matrix}
             \lambda C_{\theta}(\theta (\mathbf{G}_{1}); a) + \sigma_{1}^{2} \mathbf{I} &
@@ -175,7 +174,6 @@ class DiffusionGPR(GaussianProcessRegressor):
             \lambda C_{\theta}(\theta (\mathbf{G}_{2}); a) + \sigma_{2}^{2} \mathbf{I} \\
         \end{matrix}
         \right]
-        \end{equation}
 
     References
     ----------
@@ -689,9 +687,7 @@ def exponential_covariance(theta: np.ndarray, a: float) -> np.ndarray:
     :footcite:p:`andersson_non-parametric_2015`:
 
     .. math::
-        \begin{equation}
         C(\theta) = e^{-\theta/a} \,\, \text{for} \, 0 \leq \theta \leq \pi,
-        \end{equation}
 
     :math:`\theta` being computed as:
 
@@ -726,13 +722,11 @@ def spherical_covariance(theta: np.ndarray, a: float) -> np.ndarray:
     :footcite:p:`andersson_non-parametric_2015`:
 
     .. math::
-        \begin{equation}
         C(\theta) =
         \begin{cases}
         1 - \frac{3 \theta}{2 a} + \frac{\theta^3}{2 a^3} & \textnormal{if} \; \theta \leq a \\
         0 & \textnormal{if} \; \theta > a
         \end{cases}
-        \end{equation}
 
     :math:`\theta` being computed as:
 
