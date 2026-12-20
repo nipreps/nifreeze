@@ -196,7 +196,6 @@ ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 99
-target-version = "py313"
 exclude = [
   ".eggs",
   ".git",
