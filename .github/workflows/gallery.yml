@@ -48,8 +48,8 @@ jobs:
       matrix: ${{ steps.gen.outputs.matrix }}
       datasets: ${{ steps.gen.outputs.datasets }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -80,8 +80,8 @@ jobs:
       matrix:
         dataset: ${{ fromJSON(needs.setup.outputs.datasets) }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -95,7 +95,7 @@ jobs:
           git config --global user.email "nipreps@gmail.com"
           git config --global user.name "nipreps-bot"
       - name: Cache the cropped dataset (cross-run)
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # The sidecar must travel with the .h5: without it the fit jobs would
           # fall back to resolving provenance from the (absent) datalad clone.
@@ -110,7 +110,7 @@ jobs:
       - name: Materialize ${{ matrix.dataset }}
         run: python -m gallery.run --datasets ${{ matrix.dataset }} --fetch-only
       - name: Upload dataset artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gallery-data-${{ matrix.dataset }}
           path: |
@@ -131,8 +131,8 @@ jobs:
       matrix:
         cell: ${{ fromJSON(needs.setup.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -142,7 +142,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .[gallery]
       - name: Download dataset
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gallery-data-${{ matrix.cell.dataset }}
           path: ${{ env.NIFREEZE_GALLERY_H5DIR }}
@@ -157,7 +157,7 @@ jobs:
       # and collect is designed to assemble whatever exists.
       - name: Upload cell output (panels + manifest fragment)
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gallery-cell-${{ matrix.cell.dataset }}-${{ matrix.cell.model }}-${{ matrix.cell.mode }}
           path: ${{ env.NIFREEZE_GALLERY_OUT }}
@@ -165,7 +165,7 @@ jobs:
           retention-days: 3
       - name: Upload coverage fragment
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gallery-cov-${{ matrix.cell.dataset }}-${{ matrix.cell.model }}-${{ matrix.cell.mode }}
           # ``coverage run --parallel-mode`` writes .coverage.<host>.<pid>.<rand>,
@@ -187,8 +187,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -198,12 +198,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .[gallery]
       - name: Download cell outputs
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: gallery-cell-*
           path: gallery-staging
       - name: Download coverage fragments
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: gallery-cov-*
           path: gallery-cov
@@ -236,7 +236,7 @@ jobs:
           fi
       - name: Upload gallery output + coverage
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gallery-output
           path: |
@@ -247,14 +247,14 @@ jobs:
       # long as the repository allows.
       - name: Upload rendered pages
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gallery-pages
           path: docs/edd/gallery
           retention-days: 30
       - name: Upload coverage to Codecov
         if: hashFiles('coverage-gallery.xml') != ''
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: coverage-gallery.xml
           flags: gallery
