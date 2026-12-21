@@ -50,14 +50,16 @@ try:
     from nifreeze.analysis.phantoms import load_phantom
     from nifreeze.analysis.registration import AntsRegistration, registration_accuracy
 except ImportError:  # not on commits before nifreeze#584
-    registration_accuracy = None  # type: ignore[assignment]
+    registration_available = False
+else:
+    registration_available = True
 
 
 def _phantom():
     """The noise-free and noisy references, the copy moving every volume, and its truth."""
     root = os.getenv("NIFREEZE_PHANTOMS")
     if (
-        registration_accuracy is None
+        not registration_available
         or shutil.which("antsRegistration") is None
         or not root
         or not Path(root).is_dir()

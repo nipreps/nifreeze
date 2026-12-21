@@ -105,11 +105,11 @@ def format_scalar_like(value: Any, attr: attrs.Attribute) -> float:
         raise ValueError(SCALAR_ATTRIBUTE_ERROR_MSG.format(attribute=attr.name))
 
     # Numpy scalar (np.generic) or numpy 0-d array
-    if np is not None and isinstance(value, np.generic):
+    if isinstance(value, np.generic):
         return float(value.item())
 
     # Numpy ndarray (ndarray)
-    if np is not None and isinstance(value, np.ndarray):
+    if isinstance(value, np.ndarray):
         if value.size != 1:
             raise ValueError(SCALAR_ATTRIBUTE_ERROR_MSG.format(attribute=attr.name))
         return float(value.ravel()[0])

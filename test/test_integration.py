@@ -257,7 +257,7 @@ def test_proximity_estimator_trivial_model(datadir, tmp_path, p_error=20.0):
     max_error_mask = np.array(
         [
             displacements_within_mask(
-                masknii,  # type: ignore
+                masknii,
                 nt.linear.Affine(est),
                 nt.linear.Affine(truth),
             ).max()
@@ -268,7 +268,7 @@ def test_proximity_estimator_trivial_model(datadir, tmp_path, p_error=20.0):
     gt_inverse_errors = np.array(
         [
             displacements_within_mask(
-                masknii,  # type: ignore
+                masknii,
                 ~nt.linear.Affine(truth),
                 nt.linear.Affine(np.eye(4)),
             ).max()

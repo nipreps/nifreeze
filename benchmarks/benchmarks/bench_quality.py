@@ -54,7 +54,9 @@ try:
     from nifreeze.analysis.phantoms import load_phantom
     from nifreeze.analysis.sensitivity import sensitivity
 except ImportError:  # not on commits before nifreeze#563
-    load_phantom = None  # type: ignore[assignment]
+    phantom_available = False
+else:
+    phantom_available = True
 
 COPIES = {
     (0, True): "eddy",
@@ -96,7 +98,7 @@ class SensitivityQuality:
         # asv fails a class whose ``setup_cache`` raises, and takes ``None`` for no cache at
         # all: without a phantom, an empty mapping tells ``setup`` to skip
         root = os.getenv("NIFREEZE_PHANTOMS")
-        if load_phantom is None or not root or not Path(root).is_dir():
+        if not phantom_available or not root or not Path(root).is_dir():
             return {}
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
