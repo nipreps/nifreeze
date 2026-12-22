@@ -46,6 +46,7 @@ jobs:
         key: pip-cache-v1
         restore-keys: |
           pip-cache-
+        lookup-only: true
 
     - name: Build in confined environment and interpolate version
       run: |
