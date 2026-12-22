@@ -194,6 +194,8 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -262,6 +264,20 @@ jobs:
           name: gallery-pages
           path: docs/edd/gallery
           retention-days: 30
+      - name: Redeploy docs with the new gallery
+        # Redeploy docs only for successful gallery runs on main triggered by a push
+        # or manual dispatch; scheduled runs are checks and do not publish.
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run docs.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref main \
+            --field gallery-run-id="$GITHUB_RUN_ID"
       - name: Upload coverage to Codecov
         if: hashFiles('coverage-gallery.xml') != ''
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
