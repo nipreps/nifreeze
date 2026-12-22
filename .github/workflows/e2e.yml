@@ -88,7 +88,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install ANTs
         if: matrix.registration == 'ants'
-        uses: ./.github/actions/ants
+        uses: $/.github/actions/ants
       - name: Install nifreeze
         run: |
           uv pip install --python "${{ steps.setup-python.outputs.python-path }}" ".[test]"

@@ -44,7 +44,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: ./.github/actions/phantom-fixtures
+      - uses: $/.github/actions/phantom-fixtures
       - name: List the dataset
         run: find "$NIFREEZE_PHANTOMS" -type f | sort
 

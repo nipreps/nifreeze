@@ -158,7 +158,7 @@ jobs:
       - name: Install the latest version of uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install ANTs
-        uses: ./.github/actions/ants
+        uses: $/.github/actions/ants
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.TEST_DATA_HOME }}
@@ -173,7 +173,7 @@ jobs:
       - name: Show tox config
         run: tox c
       - name: Restore or simulate the phantom
-        uses: ./.github/actions/phantom-fixtures
+        uses: $/.github/actions/phantom-fixtures
       - name: Prepare test output directory
         run: mkdir -p "${TEST_OUTPUT_DIR}"
       - name: Run tox

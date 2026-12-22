@@ -82,10 +82,10 @@ jobs:
 
     # The registration benchmarks run conda-forge's ANTs
     - name: Install ANTs
-      uses: ./.github/actions/ants
+      uses: $/.github/actions/ants
 
     # The quality benchmarks analyze the CI phantom
-    - uses: ./.github/actions/phantom-fixtures
+    - uses: $/.github/actions/phantom-fixtures
 
     - name: Benchmark both commits
       run: |
@@ -139,9 +139,9 @@ jobs:
 
     # The registration benchmarks run conda-forge's ANTs
     - name: Install ANTs
-      uses: ./.github/actions/ants
+      uses: $/.github/actions/ants
 
-    - uses: ./.github/actions/phantom-fixtures
+    - uses: $/.github/actions/phantom-fixtures
 
     - name: Benchmark
       env:
@@ -208,7 +208,7 @@ jobs:
         path: new-results
 
     - name: Build the dashboard and push it to gh-pages
-      uses: ./.github/actions/gh-pages-deploy
+      uses: $/.github/actions/gh-pages-deploy
       with:
         message: 'benchmarks: publish the results of ${{ github.sha }}'
         apply: |

@@ -224,7 +224,7 @@ jobs:
 
     - name: Place the build into gh-pages
       id: deploy
-      uses: ./.github/actions/gh-pages-deploy
+      uses: $/.github/actions/gh-pages-deploy
       with:
         dry-run: ${{ env.DRY_RUN }}
         message: >-
