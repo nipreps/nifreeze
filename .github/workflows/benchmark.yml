@@ -82,12 +82,18 @@ jobs:
 
     # The registration benchmarks run conda-forge's ANTs
     - name: Install ANTs
+      id: ants
       uses: $/.github/actions/ants
 
     # The quality benchmarks analyze the CI phantom
-    - uses: $/.github/actions/phantom-fixtures
+    - name: Restore or simulate the phantom
+      id: phantom-fixtures
+      uses: $/.github/actions/phantom-fixtures
 
     - name: Benchmark both commits
+      env:
+        ANTSPATH: ${{ steps.ants.outputs.path }}
+        NIFREEZE_PHANTOMS: ${{ steps.phantom-fixtures.outputs.path }}
       run: |
         export PATH="$PATH:$ANTSPATH"
         asv machine --yes --config "$ASV_CONFIG" --machine "$ASV_MACHINE"
@@ -139,13 +145,18 @@ jobs:
 
     # The registration benchmarks run conda-forge's ANTs
     - name: Install ANTs
+      id: ants
       uses: $/.github/actions/ants
 
-    - uses: $/.github/actions/phantom-fixtures
+    - name: Restore or simulate the phantom
+      id: phantom-fixtures
+      uses: $/.github/actions/phantom-fixtures
 
     - name: Benchmark
       env:
         COMMITS: ${{ inputs.commits }}
+        ANTSPATH: ${{ steps.ants.outputs.path }}
+        NIFREEZE_PHANTOMS: ${{ steps.phantom-fixtures.outputs.path }}
       run: |
         export PATH="$PATH:$ANTSPATH"
         asv machine --yes --config "$ASV_CONFIG" --machine "$ASV_MACHINE"

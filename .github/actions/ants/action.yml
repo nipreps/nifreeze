@@ -1,7 +1,7 @@
 name: ANTs
 description: >-
   Restore ANTs from the cache, or install it from conda-forge into an environment of its
-  own, and export the directory of its binaries as ANTSPATH.
+  own, and provide the directory of its binaries as an output.
 
 inputs:
   spec:
@@ -32,9 +32,20 @@ runs:
         SPEC: ${{ inputs.spec }}
       run: |
         PREFIX="${PREFIX/#\~/$HOME}"
+        if [[ -z "$PREFIX" || "$PREFIX" == *$'\n'* || "$PREFIX" == *$'\r'* ]]; then
+          echo "::error::ANTs prefix must be a non-empty, single-line path"
+          exit 1
+        fi
+        if [[ "$SPEC" == *$'\n'* || "$SPEC" == *$'\r'* ]]; then
+          echo "::error::ANTs conda specs must be single-line"
+          exit 1
+        fi
         echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
         echo "path=$PREFIX/bin/" >> "$GITHUB_OUTPUT"
-        echo "ANTSPATH=$PREFIX/bin/" >> "$GITHUB_ENV"
+        if [[ -z "$PREFIX" || "$PREFIX" == *$'\n'* || "$PREFIX" == *$'\r'* ]]; then
+          echo "::error::ANTs prefix must be a non-empty, single-line path"
+          exit 1
+        fi
         # The specs hold the versions: only a change of version makes a new cache
         echo "key=ants-v1-${RUNNER_OS}-${RUNNER_ARCH}-${SPEC// /_}" >> "$GITHUB_OUTPUT"
 
@@ -67,5 +78,7 @@ runs:
 
     - name: Check antsRegistration
       shell: bash
+      env:
+        ANTSPATH: ${{ steps.locate.outputs.path }}
       run: |
         "${ANTSPATH}antsRegistration" --version
