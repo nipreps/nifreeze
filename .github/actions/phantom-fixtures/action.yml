@@ -1,7 +1,7 @@
 name: Synthetic phantom fixture
 description: >-
   Restore the small synthetic dataset of ``tools/phantoms/phantom.py fixture`` from the
-  cache, or simulate it, and export its location as NIFREEZE_PHANTOMS.
+  cache, or simulate it, and return its location as an output.
 
 inputs:
   path:
@@ -27,8 +27,11 @@ runs:
         DATASET: ${{ inputs.path }}
       run: |
         DATASET="${DATASET/#\~/$HOME}"
-        echo "path=$DATASET" >> "$GITHUB_OUTPUT"
-        echo "NIFREEZE_PHANTOMS=$DATASET" >> "$GITHUB_ENV"
+        if [[ -z "$DATASET" || "$DATASET" == *$'\n'* || "$DATASET" == *$'\r'* ]]; then
+          echo "::error::Phantom fixture path must be a non-empty, single-line path"
+          exit 1
+        fi
+        printf 'path=%s\n' "$DATASET" >> "$GITHUB_OUTPUT"
 
     - name: Restore the dataset
       id: restore
@@ -51,6 +54,8 @@ runs:
     - name: Simulate the dataset
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
+      env:
+        NIFREEZE_PHANTOMS: ${{ steps.locate.outputs.path }}
       # As locked, which the key hashes; phantoms.yml reports a stale lock (#655)
       run: uv run --frozen tools/phantoms/phantom.py fixture --out "$NIFREEZE_PHANTOMS"
 

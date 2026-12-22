@@ -88,6 +88,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install ANTs
         if: matrix.registration == 'ants'
+        id: ants
         uses: $/.github/actions/ants
       - name: Install nifreeze
         env:
@@ -160,6 +161,7 @@ jobs:
       - name: Run the end-to-end tests
         env:
           PYTHON_PATH: ${{ steps.setup-python.outputs.python-path }}
+          ANTSPATH: ${{ steps.ants.outputs.path }}
         run: |
           if [[ -n "${ANTSPATH:-}" ]]; then export PATH=$ANTSPATH:$PATH; fi
           mkdir -p "${TEST_OUTPUT_DIR}"
