@@ -12,6 +12,9 @@ on:
   schedule:
     - cron: '0 22 * * 0' # At 22:00 UTC every Sunday
 
+permissions:
+  contents: read
+
 jobs:
   build:
     # Skipped on pull requests that only change documentation (#611)
