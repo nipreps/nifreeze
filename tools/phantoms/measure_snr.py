@@ -27,12 +27,17 @@ The synthetic dataset adds complex Gaussian noise of standard deviation
 measures that SNR on real data acquired with each protocol, where the data are
 openly downloadable. The signal is the mean b=0 within white matter (fractional
 anisotropy above 0.5, from a tensor fit). The noise ``sigma`` is the median,
-within white matter, of the local PCA estimate (Manjón et al., 2013); with
+within white matter, of the local PCA estimate :footcite:p:`manjon_diffusion_2013`; with
 several b=0 volumes, it is checked against the spread of their differences.
 
 Usage::
 
     python tools/phantoms/measure_snr.py --cache ~/.cache/nifreeze-phantoms
+
+
+References
+----------
+.. footbibliography::
 """
 
 import argparse
