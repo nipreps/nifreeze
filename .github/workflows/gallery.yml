@@ -112,7 +112,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .[gallery]
       - name: Materialize ${{ matrix.dataset }}
-        run: python -m gallery.run --datasets ${{ matrix.dataset }} --fetch-only
+        env:
+          GALLERY_DATASET: ${{ matrix.dataset }}
+        run: python -m gallery.run --datasets ${GALLERY_DATASET} --fetch-only
       - name: Upload dataset artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

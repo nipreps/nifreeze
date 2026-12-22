@@ -90,8 +90,10 @@ jobs:
         if: matrix.registration == 'ants'
         uses: ./.github/actions/ants
       - name: Install nifreeze
+        env:
+          PYTHON_PATH: ${{ steps.setup-python.outputs.python-path }}
         run: |
-          uv pip install --python "${{ steps.setup-python.outputs.python-path }}" ".[test]"
+          uv pip install --python "${PYTHON_PATH}" ".[test]"
       - name: Key the phantom's cache
         id: phantoms-key
         run: |
@@ -156,15 +158,19 @@ jobs:
           path: ${{ env.NIFREEZE_PHANTOMS }}
           key: ${{ steps.phantoms-key.outputs.KEY }}
       - name: Run the end-to-end tests
+        env:
+          PYTHON_PATH: ${{ steps.setup-python.outputs.python-path }}
         run: |
           if [[ -n "${ANTSPATH:-}" ]]; then export PATH=$ANTSPATH:$PATH; fi
           mkdir -p "${TEST_OUTPUT_DIR}"
-          "${{ steps.setup-python.outputs.python-path }}" -m pytest -m e2e -p no:cacheprovider \
+          "${PYTHON_PATH}" -m pytest -m e2e -p no:cacheprovider \
             --junitxml="${TEST_OUTPUT_DIR}/junit.xml" test/test_e2e_motion.py
       - name: Fail on skipped tests
+        env:
+          PYTHON_PATH: ${{ steps.setup-python.outputs.python-path }}
         run: |
           # Without the job's backend or the phantom, the tests skip, and the job would pass
-          "${{ steps.setup-python.outputs.python-path }}" - "${TEST_OUTPUT_DIR}/junit.xml" <<'EOF'
+          "${PYTHON_PATH}" - "${TEST_OUTPUT_DIR}/junit.xml" <<'EOF'
           import sys
           import xml.etree.ElementTree as ET
 
@@ -173,8 +179,10 @@ jobs:
           EOF
       - name: Write the job summary
         if: ${{ always() }}
+        env:
+          PYTHON_PATH: ${{ steps.setup-python.outputs.python-path }}
         run: |
-          "${{ steps.setup-python.outputs.python-path }}" tools/e2e_summary.py \
+          "${PYTHON_PATH}" tools/e2e_summary.py \
             "${TEST_OUTPUT_DIR}/e2e" >> "${GITHUB_STEP_SUMMARY}"
       - name: Upload the results
         if: ${{ always() }}
