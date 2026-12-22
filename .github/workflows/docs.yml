@@ -68,7 +68,7 @@ jobs:
     # CITATION.cff or its script
     - name: Restore the citation
       id: citation
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           docs/_static/citation.bib
@@ -98,6 +98,15 @@ jobs:
     - name: Generate citation
       if: steps.citation.outputs.cache-hit != 'true'
       run: .github/scripts/generate_citation_artifact.sh
+
+    - name: Save the citation
+      if: steps.citation.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          docs/_static/citation.bib
+          docs/_static/citation.txt
+        key: citation-${{ hashFiles('CITATION.cff', '.github/scripts/generate_citation_artifact.sh') }}
 
     - name: Fetch the prediction gallery
       env:
