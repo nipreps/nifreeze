@@ -41,8 +41,9 @@ from sklearn.gaussian_process.kernels import (
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.utils._param_validation import Interval, StrOptions
 
-if TYPE_CHECKING:
-    from scipy.optimize._minimize import _MinimizeOptions
+# The import is only available to static type checkers, not at runtime
+if TYPE_CHECKING:  # pragma: no cover
+    from scipy.optimize._minimize import _MinimizeOptions  # pragma: no cover
 
 __all__ = [
     "DiffusionGPR",
