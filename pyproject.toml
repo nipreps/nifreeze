@@ -244,11 +244,18 @@ quote-style = "double"
 known-first-party=["nifreeze"]
 
 [tool.pytest.ini_options]
+minversion = "6.0"
 pythonpath = "src/ test/ docs/sphinxext/"
 norecursedirs = [".*", "_*"]
-addopts = "-v -rsxX --doctest-modules -m 'not e2e'"
+addopts = [
+  "-v",
+  "-rsxX",
+  "--doctest-modules",
+  "--strict-config",
+  "--strict-markers",
+  "-m not e2e",
+]
 doctest_optionflags = "ALLOW_UNICODE NORMALIZE_WHITESPACE ELLIPSIS"
-env = "PYTHONHASHSEED=0"
 markers = [
   "random_base_data: Custom marker for random base data tests",
   "random_bval_data: Custom marker for random b-val data tests",
@@ -262,6 +269,7 @@ markers = [
   "e2e: Opt-in end-to-end tests on simulated motion (run explicitly with -m e2e)",
   "slow: Exhaustive grids of cases; CI deselects them on pull requests and pushes, and runs them weekly",
 ]
+xfail_strict = true
 filterwarnings = [
   "ignore::DeprecationWarning",
   # DIPY
@@ -270,6 +278,10 @@ filterwarnings = [
   "ignore:The optimal value found for dimension.*:sklearn.exceptions.ConvergenceWarning",
   # GIN's nfHDF5 files are of version 1, whose gradient tables are read as RAS+B (#642)
   "ignore:.*/dwi(_motion)?\\.h5 is an nfHDF5 file of version 1,:UserWarning",
+]
+log_level = "INFO"
+testpaths = [
+  "test",
 ]
 
 [tool.coverage.run]
