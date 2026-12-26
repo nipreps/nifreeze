@@ -139,6 +139,9 @@ class BasePETModel(BaseModel, ABC):
         "_models": "List with one or more (if parallel execution) model instances",
     }
 
+    # Narrow the inherited dataset type for PET-specific attributes
+    _dataset: PET
+
     def __init__(
         self,
         dataset: PET,

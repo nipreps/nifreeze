@@ -268,6 +268,9 @@ class BaseDWIModel(BaseModel):
         "_models": "List with one or more (if parallel execution) model instances",
     }
 
+    # Narrow the inherited dataset type for DWI-specific attributes
+    _dataset: DWI
+
     def __init__(self, dataset: DWI, max_b: float | int | None = None, **kwargs: Any) -> None:
         """
 
@@ -467,6 +470,9 @@ class AverageDWIModel(ExpectationModel):
     """A trivial model that returns an average DWI volume."""
 
     __slots__ = ("_atol_low", "_atol_high", "_detrend")
+
+    # Narrow the inherited dataset type for DWI-specific attributes
+    _dataset: DWI
 
     def __init__(
         self,
