@@ -380,5 +380,5 @@ def _displace(
     to_voxels = np.linalg.inv(dataset.affine)
     coordinates = to_voxels[:3, :3] @ points + to_voxels[:3, 3:]
     volume = np.asarray(dataset.dataobj[index], dtype=np.float32)
-    resampled = map_coordinates(volume, coordinates, order=order)  # type: ignore[call-overload]
+    resampled = map_coordinates(volume, coordinates, order=order)
     return (resampled * jacobian).reshape(shape).astype(np.float32)

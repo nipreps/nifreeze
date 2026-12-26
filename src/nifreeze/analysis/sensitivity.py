@@ -276,7 +276,7 @@ class Distortion:
         """Resample at the displaced points, scaled by the Jacobian."""
         steps = np.linalg.inv(affine[:3, :3]) @ self.direction
         coordinates = ijk + np.outer(steps, displacement)
-        resampled = map_coordinates(volume, coordinates, order=order)  # type: ignore[call-overload]
+        resampled = map_coordinates(volume, coordinates, order=order)
         jacobian = 1.0 + coefficients @ derivatives
         return (resampled * jacobian).reshape(volume.shape)
 

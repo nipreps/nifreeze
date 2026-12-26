@@ -588,7 +588,7 @@ class MultiShellKernel(KernelOperator):
     def _set_k1(self, value: Kernel) -> None:
         self._k1 = value
 
-    k1 = property(_get_k1, _set_k1)  # type: ignore[assignment]
+    k1 = property(_get_k1, _set_k1)
 
     def _get_k2(self) -> Kernel:
         """:class:`~sklearn.gaussian_process.kernels.Kernel`: Second base kernel
@@ -599,7 +599,7 @@ class MultiShellKernel(KernelOperator):
     def _set_k2(self, value: Kernel) -> None:
         self._k2 = value
 
-    k2 = property(_get_k2, _set_k2)  # type: ignore[assignment]
+    k2 = property(_get_k2, _set_k2)
 
     def get_params(self, deep: bool = True) -> dict:
         # ``clone()`` calls ``get_params(deep=False)`` and re-invokes ``__init__``,

@@ -291,7 +291,7 @@ def fit_pooled_hyperparameters(
             return 1e25, np.zeros_like(theta)
         return -lml * scale, -np.sum(gradients, axis=0) * scale
 
-    result = minimize(  # type: ignore[call-overload]
+    result = minimize(
         objective,
         kernel.theta,
         jac=True,
