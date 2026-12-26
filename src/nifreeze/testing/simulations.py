@@ -487,7 +487,7 @@ def simulate_multifiber_voxels(S0, hsph_dirs, bval_shell=1000, snr=20, n_voxels=
     return signal, gtab
 
 
-def serialize_dwi(dwi_data, dwi_data_fname, affine: np.ndarray | None = None):
+def serialize_dwi(dwi_data, dwi_data_fname, affine: np.ndarray | None = None) -> None:
     """Serialize DWI data.
 
     Parameters
@@ -507,7 +507,7 @@ def serialize_dwi(dwi_data, dwi_data_fname, affine: np.ndarray | None = None):
     nb.save(dwi_img, dwi_data_fname)
 
 
-def serialize_gtab(gtab, bval_data_fname, bvec_data_fname):
+def serialize_gtab(gtab, bval_data_fname, bvec_data_fname) -> None:
     """Serialize dMRI gradient-encoding table data into a pair of b-vals and
     b-vecs files.
 
@@ -534,7 +534,7 @@ def serialize_dmri(
     bval_data_fname,
     bvec_data_fname,
     affine: np.ndarray | None = None,
-):
+) -> None:
     """Serialize dMRI data.
 
     Parameters

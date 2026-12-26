@@ -51,7 +51,7 @@ class ModelFactory:
     """A factory for instantiating data models."""
 
     @staticmethod
-    def init(model: str | None = None, **kwargs):
+    def init(model: str | None = None, **kwargs) -> "BaseModel":
         """
         Instantiate a diffusion model.
 

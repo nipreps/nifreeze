@@ -256,7 +256,9 @@ class DiffusionGPR(GaussianProcessRegressor):
             # Keep the (absolute) projected-gradient tolerance in unscaled units
             options["gtol"] = options.get("gtol", LBFGS_DEFAULT_GTOL) * scale
 
-            def scaled_obj_func(theta: np.ndarray, eval_gradient: bool = True):
+            def scaled_obj_func(
+                theta: np.ndarray, eval_gradient: bool = True
+            ) -> float | tuple[float, np.ndarray]:
                 if eval_gradient:
                     value, gradient = obj_func(theta, eval_gradient)
                     return value * scale, gradient * scale

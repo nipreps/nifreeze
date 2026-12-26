@@ -413,9 +413,9 @@ class BaseDataset(Generic[Unpack[Ts]]):
         return tuple(self.dataobj.shape[1:])
 
     @property
-    def size3d(self):
+    def size3d(self) -> int:
         """Get the number of voxels in the 3D volume."""
-        return np.prod(self.shape3d)
+        return int(np.prod(self.shape3d))
 
     @classmethod
     def from_filename(cls, filename: Path | str) -> Self:

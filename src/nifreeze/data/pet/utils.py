@@ -94,7 +94,9 @@ def compute_temporal_markers(frame_time: np.ndarray) -> Tuple[np.ndarray, float]
     return midframe, total_duration
 
 
-def compute_uptake_statistic(data: np.ndarray, stat_func: Callable[..., np.ndarray] = np.sum):
+def compute_uptake_statistic(
+    data: np.ndarray, stat_func: Callable[..., np.ndarray] = np.sum
+) -> np.ndarray:
     """Compute a statistic over all voxels for each frame on a PET sequence.
 
     Assumes the first dimension corresponds to the number of frames in the
