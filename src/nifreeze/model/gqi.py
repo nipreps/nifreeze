@@ -104,7 +104,7 @@ class GeneralizedQSamplingModel(OdfModel):
         sphere=None,
         recursion_level=DEFAULT_SPHERE_RECURSION_LEVEL,
         ridge=DEFAULT_RIDGE,
-    ):
+    ) -> None:
         r"""Generalized Q-Sampling Imaging.
 
         Parameters
@@ -159,12 +159,12 @@ class GeneralizedQSamplingModel(OdfModel):
             method=self.method,
         )
 
-    def fit(self, data, *, mask=None):
+    def fit(self, data, *, mask=None) -> "GeneralizedQSamplingFit":
         return GeneralizedQSamplingFit(self, data)
 
 
 class GeneralizedQSamplingFit(OdfFit):
-    def __init__(self, model, data):
+    def __init__(self, model, data) -> None:
         """Store the model and signal data for a fitted voxel (or voxels).
 
         Parameters
@@ -178,7 +178,7 @@ class GeneralizedQSamplingFit(OdfFit):
         """
         OdfFit.__init__(self, model, data)
 
-    def odf(self, sphere=None):
+    def odf(self, sphere=None) -> np.ndarray:
         r"""Compute the discrete orientation distribution function (ODF/SDF).
 
         Applies the forward GQI kernel to the fitted signal, implementing the
@@ -213,7 +213,7 @@ class GeneralizedQSamplingFit(OdfFit):
             method=self.model.method,
         )
 
-    def predict(self, gtab, *, S0=None, ridge=None):
+    def predict(self, gtab, *, S0=None, ridge=None) -> np.ndarray:
         r"""Predict the diffusion signal on ``gtab`` from the fitted data.
 
         .. note::
@@ -282,7 +282,7 @@ class GeneralizedQSamplingFit(OdfFit):
         return np.maximum(predicted, 0)
 
 
-def gqi_kernel(gtab, param_lambda, sphere, method="standard"):
+def gqi_kernel(gtab, param_lambda, sphere, method="standard") -> np.ndarray:
     r"""
     Forward GQI kernel, shape ``(n_gradients, n_vertices)``.
 
@@ -323,7 +323,7 @@ def gqi_kernel(gtab, param_lambda, sphere, method="standard"):
     return np.real(np.sinc(np.dot(b_vector, sphere.vertices.T) * param_lambda / np.pi))
 
 
-def sphere_gram(kernel, other=None):
+def sphere_gram(kernel, other=None) -> np.ndarray:
     r"""
     Gram matrix of GQI kernels, averaged over the vertices of the sphere.
 
@@ -349,7 +349,7 @@ def sphere_gram(kernel, other=None):
     return kernel @ other.T / kernel.shape[1]
 
 
-def shell_bvalues(bvals):
+def shell_bvalues(bvals) -> np.ndarray:
     """
     The b-value of each volume's shell: its b-value rounded to :data:`SHELL_DECIMALS`.
 

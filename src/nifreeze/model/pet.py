@@ -24,7 +24,7 @@
 
 from abc import ABC, ABCMeta, abstractmethod
 from os import cpu_count
-from typing import Union
+from typing import Any, Union
 
 import numpy as np
 
@@ -66,16 +66,16 @@ MIN_TIMEPOINTS_ERROR_MSG = """\
 """PET model fitting minimum fitting timepoint allowed values error."""
 
 
-def _exec_fit(model, data, chunk=None, **kwargs):
+def _exec_fit(model, data, chunk=None, **kwargs) -> tuple[Any, int | None]:
     return model.fit(data, **kwargs), chunk
 
 
-def _exec_predict(model, chunk=None, **kwargs):
+def _exec_predict(model, chunk=None, **kwargs) -> tuple[np.ndarray, int | None]:
     """Propagate model parameters and call predict."""
     return np.squeeze(model.predict(**kwargs)), chunk
 
 
-def _build_bspline_knots(x, n_ctrl, order):
+def _build_bspline_knots(x, n_ctrl, order) -> np.ndarray:
     """Build an open/clamped B-spline knot vector over the domain of ``x``.
 
     Constructs a 1D knot vector (in the same units as ``x``) suitable
@@ -140,7 +140,7 @@ class BasePETModel(BaseModel, ABC):
         dataset: PET,
         min_timepoints: int = MIN_N_TIMEPOINTS,
         **kwargs,
-    ):
+    ) -> None:
         """
 
         Parameters
@@ -189,7 +189,7 @@ class BSplinePETModel(BasePETModel):
         n_ctrl: int = DEFAULT_BSPLINE_N_CTRL,
         order: int = DEFAULT_BSPLINE_ORDER,
         **kwargs,
-    ):
+    ) -> None:
         """Create the B-Spline interpolating matrix.
 
         Parameters

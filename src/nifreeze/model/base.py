@@ -144,7 +144,7 @@ class BaseModel(ABC):
         ),
     }
 
-    def __init__(self, dataset, **kwargs):
+    def __init__(self, dataset, **kwargs) -> None:
         self._locked_fit = None
         self._dataset = dataset
         # Warn if mask not present
@@ -219,7 +219,7 @@ class BaseModel(ABC):
 class TrivialModel(BaseModel):
     """A trivial model that returns a given map always."""
 
-    def __init__(self, dataset, predicted=None, **kwargs):
+    def __init__(self, dataset, predicted=None, **kwargs) -> None:
         super().__init__(dataset, **kwargs)
         self._locked_fit = (
             predicted
@@ -243,7 +243,7 @@ class ExpectationModel(BaseModel):
 
     __slots__ = ("_stat",)
 
-    def __init__(self, dataset, stat="median", **kwargs):
+    def __init__(self, dataset, stat="median", **kwargs) -> None:
         super().__init__(dataset, **kwargs)
         self._stat = stat
 

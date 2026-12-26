@@ -171,7 +171,7 @@ class Estimator:
         backend: Registration | GEM | str | None = None,
         estimates: str = "motion",
         **kwargs,
-    ):
+    ) -> None:
         self._model = model
         self._prev = prev
         self._strategy = strategy

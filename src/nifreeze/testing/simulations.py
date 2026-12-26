@@ -24,6 +24,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import nibabel as nb
 import numpy as np
 from dipy.core.geometry import sphere2cart
@@ -232,7 +234,7 @@ def get_query_vectors(
     return gtab.bvecs[idx], np.where(idx)[0]
 
 
-def single_fiber_voxel(gtab, S0, evals, rng, theta=0, phi=0, snr=20):
+def single_fiber_voxel(gtab, S0, evals, rng, theta=0, phi=0, snr=20) -> np.ndarray:
     # create eigenvectors for a single fiber
     evecs = create_single_fiber_evecs(theta=theta, phi=phi)
 
@@ -240,7 +242,7 @@ def single_fiber_voxel(gtab, S0, evals, rng, theta=0, phi=0, snr=20):
     return single_tensor(gtab, S0=S0, evals=evals, evecs=evecs, snr=snr, rng=rng)
 
 
-def create_random_polar_angles(size, rng):
+def create_random_polar_angles(size, rng) -> Iterator[tuple[float, float]]:
     """Create polar angles drawn from a uniform distribution."""
 
     return zip(
@@ -250,7 +252,7 @@ def create_random_polar_angles(size, rng):
     )
 
 
-def create_random_diffusivity_eigenvalues(size, rng):
+def create_random_diffusivity_eigenvalues(size, rng) -> Iterator[tuple[float, float, float]]:
     r"""Create DTI model diffusion tensor eigenvalues (:math:`\lambda_{1}, \lambda_{2}, \lambda_{3}`)
     drawn from a uniform distribution.
 
@@ -269,7 +271,7 @@ def create_random_diffusivity_eigenvalues(size, rng):
     )
 
 
-def create_three_fiber_random_volume_fractions(size, rng):
+def create_three_fiber_random_volume_fractions(size, rng) -> Iterator[tuple[float, float, float]]:
     r"""Create fiber volume fractions drawn from a uniform distribution for a
     three-fiber configuration.
 
@@ -296,7 +298,9 @@ def create_three_fiber_random_volume_fractions(size, rng):
     return zip(f1 * 100, f2 * 100, (1 - (f1 + f2)) * 100, strict=True)
 
 
-def create_two_fiber_nondominant_random_volume_fractions(size, rng):
+def create_two_fiber_nondominant_random_volume_fractions(
+    size, rng
+) -> Iterator[tuple[float, float]]:
     r"""Create fiber volume fractions drawn from a uniform distribution for a
     two-fiber configuration with non-dominant fibers.
 
@@ -321,7 +325,7 @@ def create_two_fiber_nondominant_random_volume_fractions(size, rng):
     return zip(f1 * 100, (1 - f1) * 100, strict=True)
 
 
-def create_two_fiber_dominant_random_volume_fractions(size, rng):
+def create_two_fiber_dominant_random_volume_fractions(size, rng) -> Iterator[tuple[float, float]]:
     r"""Create fiber volume fractions drawn from a uniform distribution for a
     two-fiber configuration with a dominant fiber.
 
@@ -346,20 +350,25 @@ def create_two_fiber_dominant_random_volume_fractions(size, rng):
     return zip(f1 * 100, (1 - f1) * 100, strict=True)
 
 
-def group_values(values, group_size):
+def group_values(values, group_size) -> np.ndarray:
     return np.asarray([values[i : i + group_size] for i in range(0, len(values), group_size)])
 
 
-def simulate_one_fiber_multivoxel(gtab, S0, snr, n_voxels, rng, evals=None):
+def simulate_one_fiber_multivoxel(gtab, S0, snr, n_voxels, rng, evals=None) -> np.ndarray:
     """Create a single-fiber multi-voxel DWI signal."""
 
     angles = create_random_polar_angles(n_voxels, rng)
+    # Eigenvalues may be generated lazily or supplied as an array
+    _evals: Iterable[ArrayLike]
+
     if evals is None:
         _evals = create_random_diffusivity_eigenvalues(n_voxels, rng)
     else:
-        _evals = group_values(evals, 3)
-        if _evals.shape[0] == 1 and n_voxels != 1:
-            _evals = np.repeat(_evals, n_voxels, axis=0)
+        evals_array = group_values(evals, 3)
+        # Broadcast a single eigenvalue triplet to all voxels
+        if evals_array.shape[0] == 1 and n_voxels != 1:
+            evals_array = np.repeat(evals_array, n_voxels, axis=0)
+        _evals = evals_array
 
     signal = np.vstack(
         [
@@ -371,7 +380,9 @@ def simulate_one_fiber_multivoxel(gtab, S0, snr, n_voxels, rng, evals=None):
     return signal
 
 
-def simulate_voxels(S0, hsph_dirs, bval_shell=1000, snr=20, n_voxels=1, evals=None, seed=None):
+def simulate_voxels(
+    S0, hsph_dirs, bval_shell=1000, snr=20, n_voxels=1, evals=None, seed=None
+) -> tuple[np.ndarray, GradientTable]:
     # Create a gradient table for a single-shell
     gtab = create_single_shell_gradient_table(hsph_dirs, bval_shell)
 
@@ -382,7 +393,7 @@ def simulate_voxels(S0, hsph_dirs, bval_shell=1000, snr=20, n_voxels=1, evals=No
     return signal, gtab
 
 
-def simulate_two_fiber_multivoxel(gtab, S0, snr, n_voxels, rng, dominant):
+def simulate_two_fiber_multivoxel(gtab, S0, snr, n_voxels, rng, dominant) -> np.ndarray:
     """Create two-fiber multi-voxel DWI signal."""
 
     evals = zip(
@@ -413,7 +424,7 @@ def simulate_two_fiber_multivoxel(gtab, S0, snr, n_voxels, rng, dominant):
     return signal
 
 
-def simulate_three_fiber_multivoxel(gtab, S0, snr, n_voxels, rng):
+def simulate_three_fiber_multivoxel(gtab, S0, snr, n_voxels, rng) -> np.ndarray:
     """Create three-fiber multi-voxel DWI signal."""
 
     evals = zip(
@@ -442,7 +453,9 @@ def simulate_three_fiber_multivoxel(gtab, S0, snr, n_voxels, rng):
     return signal
 
 
-def simulate_multifiber_voxels(S0, hsph_dirs, bval_shell=1000, snr=20, n_voxels=1, seed=None):
+def simulate_multifiber_voxels(
+    S0, hsph_dirs, bval_shell=1000, snr=20, n_voxels=1, seed=None
+) -> tuple[list[Any], GradientTable]:
     """Create a DWI signal with multiple tensors."""
 
     # Create a gradient table for a single-shell

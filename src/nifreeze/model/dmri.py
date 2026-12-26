@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence, Union
 
 import numpy as np
-from dipy.core.gradients import check_multi_b, gradient_table_from_bvals_bvecs
+from dipy.core.gradients import GradientTable, check_multi_b, gradient_table_from_bvals_bvecs
 from joblib import Parallel, delayed
 from sklearn.gaussian_process.kernels import Kernel
 
@@ -64,11 +64,11 @@ DKI requires at least 3 b-values (which can include b=0)."""
 """dMRI dataset DKI model insufficient shells error message."""
 
 
-def _exec_fit(model, data, chunk=None, **kwargs):
+def _exec_fit(model, data, chunk=None, **kwargs) -> tuple[Any, int | None]:
     return model.fit(data, **kwargs), chunk
 
 
-def _exec_predict(model, chunk=None, **kwargs):
+def _exec_predict(model, chunk=None, **kwargs) -> tuple[np.ndarray, int | None]:
     """Propagate model parameters and call predict."""
     return np.squeeze(model.predict(**kwargs)), chunk
 
@@ -196,7 +196,7 @@ def _masked_volumes(
     return out
 
 
-def _append_bzero(dataobj, gtab, bzero=None):
+def _append_bzero(dataobj, gtab, bzero=None) -> tuple[np.ndarray, GradientTable]:
     """Append a b-zero volume to diffusion data and update the gradient table.
 
     If provided, appends a b-zero (non-diffusion-weighted) volume to the
@@ -262,7 +262,7 @@ class BaseDWIModel(BaseModel):
         "_models": "List with one or more (if parallel execution) model instances",
     }
 
-    def __init__(self, dataset: DWI, max_b: float | int | None = None, **kwargs):
+    def __init__(self, dataset: DWI, max_b: float | int | None = None, **kwargs) -> None:
         """
 
         Parameters
@@ -470,7 +470,7 @@ class AverageDWIModel(ExpectationModel):
         atol_high: float = BVAL_ATOL,
         detrend: bool = False,
         **kwargs,
-    ):
+    ) -> None:
         r"""
 
         Parameters
@@ -647,7 +647,7 @@ class GPLOOModel(ClosedFormLOVOMixin, GPModel):
         dataset: DWI,
         hyperparameters: str | Path | Mapping[str, Any] | None = None,
         **kwargs,
-    ):
+    ) -> None:
         """
 
         Parameters
@@ -719,7 +719,7 @@ class GQIKRRModel(ClosedFormLOVOMixin, GQIModel):
         krr_lambda: float | None = DEFAULT_RIDGE,
         krr_lambda_grid: Sequence[float] = DEFAULT_KRR_LAMBDA_GRID,
         **kwargs,
-    ):
+    ) -> None:
         """
 
         Parameters
