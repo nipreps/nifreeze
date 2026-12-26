@@ -30,7 +30,8 @@ from pathlib import Path
 from warnings import warn
 
 from nifreeze.cli.parser import DEFAULT_GEM_PASSES, parse_args
-from nifreeze.data import BaseDataset, load
+from nifreeze.data import load
+from nifreeze.data.base import BaseDataset
 from nifreeze.data.dmri import DWI
 from nifreeze.estimator import GEM_NAME, Estimator
 from nifreeze.registration.base import default_backend
