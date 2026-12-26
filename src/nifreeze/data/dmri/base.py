@@ -344,11 +344,11 @@ class DWI(BaseDataset[np.ndarray]):
         return dataset
 
     @property
-    def bvals(self):
+    def bvals(self) -> np.ndarray:
         return self.gradients[:, -1]
 
     @property
-    def bvecs(self):
+    def bvecs(self) -> np.ndarray:
         return self.gradients[:, :-1]
 
     def get_shells(
