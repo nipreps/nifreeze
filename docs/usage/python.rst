@@ -4,7 +4,7 @@ Using *NiFreeze* from Python
 ============================
 To utilize *NiFreeze* functionalities within your Python module or script, follow these steps:
 
-1. **Import NiFreeze Components**: Start by importing necessary components from the *NiFreeze* package:
+#. **Import NiFreeze Components**: Start by importing necessary components from the *NiFreeze* package:
 
    To use *NiFreeze* you will typically need to use three main components:
 
@@ -18,15 +18,16 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
      - An **estimator**: orchestrates the registration target prediction.
 
    The same approach applies to any 4D modality data. For illustrative
-   purposes, we will use some dMRI data:
+   purposes, we will use some dMRI data.
 
-   .. code-block:: python
+   Import required components from the nifreeze package:
 
-      # Import required components from the nifreeze package
-      from nifreeze.data import dmri
-      from nifreeze.estimator import Estimator
+   .. literalinclude:: ./quickstart.py
+      :language: python
+      :start-after: # docs:imports-start
+      :end-before: # docs:imports-end
 
-2. **Load 4D Data**: Load your 4D data into a dataset object using the
+#. **Load 4D Data**: Load your 4D data into a dataset object using the
    :func:`~nifreeze.data.load` function.
 
    Use the appropriate parameters for the particular imaging modality (e.g.
@@ -37,15 +38,21 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
    first three columns storing the gradient direction in world RAS+ coordinates
    and the last column indicating the timing and strength of the gradients in
    units of s/mm² ``[ R A S+ b ]``.
-   FSL's ``.bvec`` and ``.bval`` files are converted with the image's affine.
 
-   .. code-block:: python
+   .. literalinclude:: ./quickstart.py
+      :language: python
+      :start-after: # docs:load-data-gtab-start
+      :end-before: # docs:load-data-gtab-end
+      :dedent: 8
 
-      # Load dMRI data into a DWI object
-      dataset = dmri.load("/path/to/your/dwi_data.nii.gz", gradients_file="/path/to/your/gradient_file")
+   Or just pass FSL's ``.bvec`` and ``.bval`` files, and they will be converted
+   automatically using the image's affine.
 
-      # Or from FSL's files
-      dataset = dmri.load("/path/to/your/dwi_data.nii.gz", bvec_file="/path/to/your/dwi.bvec", bval_file="/path/to/your/dwi.bval")
+   .. literalinclude:: ./quickstart.py
+      :language: python
+      :start-after: # docs:load-data-bvec-bval-start
+      :end-before: # docs:load-data-bvec-bval-end
+      :dedent: 8
 
    .. note::
 
@@ -53,9 +60,11 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
       find `sample data <https://osf.io/download/6at98/>`__ on OSF.
       To load from an :ref:`nfHDF5 <nfhdf5>` file, use:
 
-      .. code-block:: python
-
-         dataset = dmri.DWI.from_filename("/path/to/downloaded/dwi_full.h5")
+      .. literalinclude:: ./quickstart.py
+         :language: python
+         :start-after: # docs:load-data-h5-start
+         :end-before: # docs:load-data-h5-end
+         :dedent: 8
 
    .. note::
 
@@ -71,17 +80,15 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
       with ``to_filename`` to skip that step.
 
 
-3. **Instantiate an NiFreeze Estimator Object**: Create an instance of the
+#. **Instantiate an NiFreeze Estimator Object**: Create an instance of the
    :class:`~nifreeze.estimator.Estimator` class, which encapsulates tools
    for estimating rigid-body head motion and distortions due to eddy currents.
 
-   .. code-block:: python
-
-      # Create an instance of the Estimator class
-      estimator = Estimator(
-          model,
-          strategy="random",
-      )
+   .. literalinclude:: ./quickstart.py
+      :language: python
+      :start-after: # docs:estimator-instantiation-start
+      :end-before: # docs:estimator-instantiation-end
+      :dedent: 4
 
    The estimator takes a model that determines how the target volume will be
    estimated.
@@ -108,22 +115,30 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
      :data:`~nifreeze.registration.base.AFFINE` (for eddy currents). To change a
      setting, copy one and edit it.
 
-4. **Fit the Models to Estimate the Affine Transformation**:
+#. **Fit the Models to Estimate the Affine Transformation**:
 
    Use the :meth:`~nifreeze.estimator.Estimator.run` method of the
    :class:`~nifreeze.estimator.Estimator` object to estimate the affine
    transformation parameters:
 
-   .. code-block:: python
+   .. literalinclude:: ./quickstart.py
+      :language: python
+      :start-after: # docs:estimator-run-start
+      :end-before: # docs:estimator-run-end
+      :dedent: 4
 
-      # Estimate affine transformation parameters
-      _ = estimator.run(
-          dataset,
-          align_kwargs=align_kwargs,
-          omp_nthreads=omp_nthreads,
-          n_jobs=n_jobs,
-          seed=seed,
-      )
+   .. note::
+
+      The estimator calls a model's ``fit_predict(index)`` method for each
+      selected volume. A model can also be called directly. For example,
+      :class:`~nifreeze.model.base.ExpectationModel` can predict a held-out
+      volume as the mean of the remaining volumes:
+
+      .. literalinclude:: ./quickstart.py
+         :language: python
+         :start-after: # docs:model-predict-start
+         :end-before: # docs:model-predict-end
+         :dedent: 4
 
    The ``run`` method employs the Leave-One-Volume-Out (LOVO) splitting technique to iteratively process DWI data volumes for each specified model: each volume is registered to a prediction fit on all the *other* volumes, so the target is independent of the volume being aligned. Affine transformations align the volumes, updating the `DWI` object with the estimated parameters. This method accepts several parameters:
 
@@ -143,26 +158,18 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
 
    Example:
 
-   .. code-block:: python
-
-      estimator = Estimator(
-          model="b0",
-          strategy="random",
-      )
-
-      # Example of estimating the motion parameters
-      _ = estimator.run(
-          dataset,
-          omp_nthreads=4,
-          n_jobs=4,
-          seed=42,
-      )
+   .. literalinclude:: ./quickstart.py
+      :language: python
+      :start-after: # docs:estimator-run-start
+      :end-before: # docs:estimator-run-end
+      :dedent: 4
 
    Eddy currents are estimated by more passes, which start from the head-motion
    estimates stored in the dataset and store what they add in ``eddy``.
    By default, the command line estimates the eddy currents of a DWI with three passes
-   of GEM, the global eddy model (:doc:`/methods/gem`), after the cascade of ``--models``
-   (gqi-krr by default).
+   of GEM, the global eddy model (:doc:`/methods/gem`), after the cascade of models
+   (:class:`~nifreeze.model.dmri.GQIKRRModel` by default).
+
    ``--gem-passes N`` sets their number, and ``--gem-passes 0`` turns GEM off.
    Their model is the cascade's last, unless ``--eddy-model`` names another
    (``--models gp-loo --eddy-model gqi-krr``).
@@ -171,58 +178,27 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
    a warning.
    ``--gem-passes 0 --eddy`` registers each volume on its own instead, with the affine
    settings, :data:`~nifreeze.registration.base.AFFINE`, unless given its own file.
-   In Python, each pass is an estimator:
 
-   .. code-block:: python
+   In Python, each pass corresponds to an estimator instantiation:
 
-      # One pass of GEM
-      Estimator("gqi-krr", estimates="eddy", backend="gem").run(dataset, seed=42)
-      # Each volume registered on its own
-      Estimator("gqi-krr", estimates="eddy").run(dataset, seed=42)
+   .. literalinclude:: ./quickstart.py
+      :language: python
+      :start-after: # docs:estimator-run-eddy-start
+      :end-before: # docs:estimator-run-eddy-end
+      :dedent: 4
 
-5. **Save Results**: Once transformations are estimated, save the realigned data in your preferred output format, either :ref:`nfHDF5 <nfhdf5>` or NIfTI:
+5. **Save Results**: Once the transformations are estimated, save the realigned data in your preferred output format, either :ref:`nfHDF5 <nfhdf5>` or NIfTI:
 
-   .. code-block:: python
-
-      # Save realigned DWI data in HDF5 format
-      output_filename = "/path/to/save/your/output.h5"
-      dataset.to_filename(output_filename)
+   .. literalinclude:: ./quickstart.py
+      :language: python
+      :start-after: # docs:save-results-h5-start
+      :end-before: # docs:save-results-h5-end
+      :dedent: 8
 
    or as a NIfTI file:
 
-   .. code-block:: python
-
-     # Save realigned DWI data in NIfTI format
-     output_filename = "/path/to/save/your/output.nii.gz"
-     dataset.to_nifti(output_filename, write_estimates=True)
-
-   With ``write_estimates=True``, the estimates are written next to it, into one X5
-   file (``output.x5``): the head motion first, which plain X5 readers get, and the
-   eddy currents after it, chained in the order they apply (``eddy @ motion``).
-
-6. **Plotting**: Visualize data and results:
-
-   Estimated motion results can be visualized using :doc:`/api/nifreeze.viz.motion_viz`
-   functions. This includes visualizing framewise displacement, motion
-   overlay, and volume-wise motion.
-
-   Data results can be visualized using the NiReports_ functions, e.g.:
-
-   - Use :func:`nireports.reportlets.mosaic.plot_mosaic` to visualize one
-     direction of the dMRI dataset or a frame of an fMRI or PET dataset.
-   - Employ :func:`nireports.reportlets.modality.dwi.plot_gradients` to
-     visualize diffusion gradients.
-
-   Example Usage:
-
-   .. code-block:: python
-
-      # Visualize 4D data at a specific index
-      dataset.plot_mosaic(index=0)
-
-   For dMRI gradients, we can visualize diffusion gradients using:
-
-   .. code-block:: python
-
-      # Visualize gradients
-      dwi_data.plot_gradients()
+   .. literalinclude:: ./quickstart.py
+      :language: python
+      :start-after: # docs:save-results-nifti-start
+      :end-before: # docs:save-results-nifti-end
+      :dedent: 8
