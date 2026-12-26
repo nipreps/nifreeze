@@ -365,7 +365,7 @@ class Estimator:
                 pbar.set_description_str(f"{FIT_MSG: <16} vol. <{i}>")
 
                 # fit the model
-                predicted = model.fit_predict(  # type: ignore[union-attr]
+                predicted = model.fit_predict(
                     i,
                     **fit_pred_kwargs,
                 )
@@ -443,7 +443,7 @@ class Estimator:
         with tqdm(total=len(indices), unit="vols.") as pbar:
             for i in indices:
                 pbar.set_description_str(f"{FIT_MSG: <16} vol. <{i}>")
-                predicted = model.fit_predict(i, **fit_pred_kwargs)  # type: ignore[union-attr]
+                predicted = model.fit_predict(i, **fit_pred_kwargs)
                 assert predicted is not None  # a held-out volume is always predicted
                 fit.add(
                     i,
