@@ -163,14 +163,12 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
    By default, the command line estimates the eddy currents of a DWI with three passes
    of GEM, the global eddy model (:doc:`/methods/gem`), after the cascade of ``--models``
    (gqi-krr by default).
-   ``--gem-passes N`` sets their number, and ``--gem-passes 0`` turns GEM off.
-   Their model is the cascade's last, unless ``--eddy-model`` names another
-   (``--models gp-loo --eddy-model gqi-krr``).
-   GEM needs the phase-encoding direction, from the input's metadata or
-   ``--phase-encoding``: without it, the default run estimates head motion only, with
-   a warning.
-   ``--gem-passes 0 --eddy`` registers each volume on its own instead, with the affine
-   settings, :data:`~nifreeze.registration.base.AFFINE`, unless given its own file.
+
+   GEM uses the phase-encoding direction stored in the dataset recorded at build time,
+   read from input metadata or provided explicitly. Backends other than GEM register
+   each volume on its own instead, with the affine settings
+   :data:`~nifreeze.registration.base.AFFINE`, unless given its own file.
+
    In Python, each pass is an estimator:
 
    .. code-block:: python
