@@ -407,7 +407,7 @@ def _value_iterator(
     return (index[1] for index in indexed_vals)
 
 
-def monotonic_value_iterator(*_, **kwargs: Any) -> Iterator[int]:
+def monotonic_value_iterator(*_: Any, **kwargs: Any) -> Iterator[int]:
     start, stop = _resolve_domain(allowed_features=(BVALS_KWARG, UPTAKE_KWARG), **kwargs)
 
     # At this point, exactly one feature is guaranteed to be present

@@ -64,12 +64,18 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """Classes and functions for generalized q-sampling"""
 
+# Defer annotations because Sphinx mocks DIPY types during documentation builds
+from __future__ import annotations
+
 import warnings
 
 import numpy as np
+from dipy.core.gradients import GradientTable
+from dipy.core.sphere import Sphere
 from dipy.core.subdivide_octahedron import create_unit_sphere
 from dipy.reconst.gqi import squared_radial_component
 from dipy.reconst.odf import OdfFit, OdfModel
+from numpy.typing import ArrayLike
 
 DEFAULT_RIDGE = 0.3
 r"""
@@ -97,13 +103,13 @@ scaling factor :math:`\sqrt{6 D \tau}` with :math:`\tau` folded into the b-value
 class GeneralizedQSamplingModel(OdfModel):
     def __init__(
         self,
-        gtab,
+        gtab: GradientTable,
         *,
-        method="standard",
-        sampling_length=1.2,
-        sphere=None,
-        recursion_level=DEFAULT_SPHERE_RECURSION_LEVEL,
-        ridge=DEFAULT_RIDGE,
+        method: str = "standard",
+        sampling_length: float = 1.2,
+        sphere: Sphere | None = None,
+        recursion_level: int = DEFAULT_SPHERE_RECURSION_LEVEL,
+        ridge: float = DEFAULT_RIDGE,
     ) -> None:
         r"""Generalized Q-Sampling Imaging.
 
@@ -159,12 +165,14 @@ class GeneralizedQSamplingModel(OdfModel):
             method=self.method,
         )
 
-    def fit(self, data, *, mask=None) -> "GeneralizedQSamplingFit":
+    def fit(
+        self, data: np.ndarray, *, mask: np.ndarray | None = None
+    ) -> "GeneralizedQSamplingFit":
         return GeneralizedQSamplingFit(self, data)
 
 
 class GeneralizedQSamplingFit(OdfFit):
-    def __init__(self, model, data) -> None:
+    def __init__(self, model: GeneralizedQSamplingModel, data: np.ndarray) -> None:
         """Store the model and signal data for a fitted voxel (or voxels).
 
         Parameters
@@ -178,7 +186,7 @@ class GeneralizedQSamplingFit(OdfFit):
         """
         OdfFit.__init__(self, model, data)
 
-    def odf(self, sphere=None) -> np.ndarray:
+    def odf(self, sphere: Sphere | None = None) -> np.ndarray:
         r"""Compute the discrete orientation distribution function (ODF/SDF).
 
         Applies the forward GQI kernel to the fitted signal, implementing the
@@ -213,7 +221,13 @@ class GeneralizedQSamplingFit(OdfFit):
             method=self.model.method,
         )
 
-    def predict(self, gtab, *, S0=None, ridge=None) -> np.ndarray:
+    def predict(
+        self,
+        gtab: GradientTable,
+        *,
+        S0: np.ndarray | None = None,
+        ridge: float | None = None,
+    ) -> np.ndarray:
         r"""Predict the diffusion signal on ``gtab`` from the fitted data.
 
         .. note::
@@ -282,7 +296,9 @@ class GeneralizedQSamplingFit(OdfFit):
         return np.maximum(predicted, 0)
 
 
-def gqi_kernel(gtab, param_lambda, sphere, method="standard") -> np.ndarray:
+def gqi_kernel(
+    gtab: GradientTable, param_lambda: float, sphere: Sphere, method: str = "standard"
+) -> np.ndarray:
     r"""
     Forward GQI kernel, shape ``(n_gradients, n_vertices)``.
 
@@ -323,7 +339,7 @@ def gqi_kernel(gtab, param_lambda, sphere, method="standard") -> np.ndarray:
     return np.real(np.sinc(np.dot(b_vector, sphere.vertices.T) * param_lambda / np.pi))
 
 
-def sphere_gram(kernel, other=None) -> np.ndarray:
+def sphere_gram(kernel: np.ndarray, other: np.ndarray | None = None) -> np.ndarray:
     r"""
     Gram matrix of GQI kernels, averaged over the vertices of the sphere.
 
@@ -349,7 +365,7 @@ def sphere_gram(kernel, other=None) -> np.ndarray:
     return kernel @ other.T / kernel.shape[1]
 
 
-def shell_bvalues(bvals) -> np.ndarray:
+def shell_bvalues(bvals: ArrayLike) -> np.ndarray:
     """
     The b-value of each volume's shell: its b-value rounded to :data:`SHELL_DECIMALS`.
 

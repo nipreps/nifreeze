@@ -373,7 +373,7 @@ def _run_registration(
     moving_path: str | Path,
     vol_idx: int,
     dirname: Path,
-    **kwargs,
+    **kwargs: Any,
 ) -> nt.base.BaseTransform:
     """
     Register the moving image to the fixed image.
@@ -467,7 +467,16 @@ class Ants(base.Registration):
         self.workdir.mkdir(parents=True, exist_ok=True)
         self._mask: tuple[np.ndarray, Path] | None = None
 
-    def _register(self, fixed, moving, affine, mask, index, init, window) -> np.ndarray:
+    def _register(
+        self,
+        fixed: np.ndarray,
+        moving: np.ndarray,
+        affine: np.ndarray,
+        mask: np.ndarray | None,
+        index: int,
+        init: np.ndarray | None,
+        window: tuple[float, float] | None,
+    ) -> np.ndarray:
         mask_path = None
         if mask is not None:
             if self._mask is None or self._mask[0] is not mask:

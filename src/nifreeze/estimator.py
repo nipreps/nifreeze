@@ -27,7 +27,7 @@ from __future__ import annotations
 from os import cpu_count
 from pathlib import Path
 from timeit import default_timer as timer
-from typing import TypeVar
+from typing import Any, Iterator, TypeVar
 
 import numpy as np
 from tqdm import tqdm
@@ -62,7 +62,7 @@ REG_MSG = "Realign"
 class Filter:
     """Alters an input data object (e.g., downsampling)."""
 
-    def run(self, dataset: DatasetT, **kwargs) -> DatasetT:
+    def run(self, dataset: DatasetT, **kwargs: Any) -> DatasetT:
         """
         Trigger execution of the designated filter.
 
@@ -170,7 +170,7 @@ class Estimator:
         stop_index: int | None = None,
         backend: Registration | GEM | str | None = None,
         estimates: str = "motion",
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         self._model = model
         self._prev = prev
@@ -187,7 +187,7 @@ class Estimator:
         self._backend = backend
         self._estimates = estimates
 
-    def run(self, dataset: DatasetT, **kwargs) -> Self:
+    def run(self, dataset: DatasetT, **kwargs: Any) -> Self:
         """
         Trigger execution of the workflow this estimator belongs.
 
@@ -408,7 +408,7 @@ class Estimator:
         self,
         dataset: BaseDataset,
         model: BaseModel,
-        index_iter,
+        index_iter: Iterator[int],
         fit_pred_kwargs: dict,
         view: BaseDataset | None,
         num_threads: int | None,

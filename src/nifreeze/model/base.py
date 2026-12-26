@@ -23,9 +23,12 @@
 """Base infrastructure for nifreeze's models."""
 
 from abc import ABC, ABCMeta, abstractmethod
+from typing import Any
 from warnings import warn
 
 import numpy as np
+
+from nifreeze.data.base import BaseDataset
 
 MASK_ABSENCE_WARN_MSG = (
     "No mask provided; consider using a mask to avoid issues in model optimization."
@@ -51,7 +54,7 @@ class ModelFactory:
     """A factory for instantiating data models."""
 
     @staticmethod
-    def init(model: str | None = None, **kwargs) -> "BaseModel":
+    def init(model: str | None = None, **kwargs: Any) -> "BaseModel":
         """
         Instantiate a diffusion model.
 
@@ -144,7 +147,7 @@ class BaseModel(ABC):
         ),
     }
 
-    def __init__(self, dataset, **kwargs) -> None:
+    def __init__(self, dataset: BaseDataset, **kwargs: Any) -> None:
         self._locked_fit = None
         self._dataset = dataset
         # Warn if mask not present
@@ -152,7 +155,7 @@ class BaseModel(ABC):
             warn(MASK_ABSENCE_WARN_MSG, stacklevel=2)
 
     @abstractmethod
-    def fit_predict(self, index: int | None = None, **kwargs) -> np.ndarray | None:
+    def fit_predict(self, index: int | None = None, **kwargs: Any) -> np.ndarray | None:
         """
         Fit and predict the indicated index of the dataset (abstract signature).
 
@@ -192,7 +195,7 @@ class BaseModel(ABC):
         """
         return None
 
-    def set_dataset(self, dataset) -> None:
+    def set_dataset(self, dataset: BaseDataset) -> None:
         """
         Read another version of the same volumes, such as the realigned view.
 
@@ -219,7 +222,9 @@ class BaseModel(ABC):
 class TrivialModel(BaseModel):
     """A trivial model that returns a given map always."""
 
-    def __init__(self, dataset, predicted=None, **kwargs) -> None:
+    def __init__(
+        self, dataset: BaseDataset, predicted: np.ndarray | None = None, **kwargs: Any
+    ) -> None:
         super().__init__(dataset, **kwargs)
         self._locked_fit = (
             predicted
@@ -231,7 +236,7 @@ class TrivialModel(BaseModel):
         if self._locked_fit is None:
             raise TypeError(PREDICTED_MAP_ERROR_MSG)
 
-    def fit_predict(self, *_, **kwargs) -> np.ndarray | None:
+    def fit_predict(self, *_: Any, **kwargs: Any) -> np.ndarray | None:
         """Return the reference map."""
 
         # No need to check fit (if not fitted, has raised already)
@@ -243,11 +248,11 @@ class ExpectationModel(BaseModel):
 
     __slots__ = ("_stat",)
 
-    def __init__(self, dataset, stat="median", **kwargs) -> None:
+    def __init__(self, dataset: BaseDataset, stat: str = "median", **kwargs: Any) -> None:
         super().__init__(dataset, **kwargs)
         self._stat = stat
 
-    def fit_predict(self, index: int | None = None, **kwargs) -> np.ndarray:
+    def fit_predict(self, index: int | None = None, **kwargs: Any) -> np.ndarray:
         """
         Return the expectation map.
 

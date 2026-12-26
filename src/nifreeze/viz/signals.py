@@ -22,10 +22,15 @@
 #
 """Visualizing signals and intermediate aspects of models."""
 
+from typing import Any
+
 import matplotlib.gridspec as gridspec
 import numpy as np
+from dipy.core.gradients import GradientTable
 from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
+from nibabel.spatialimages import SpatialImage
+from numpy.typing import ArrayLike
 from scipy.spatial import ConvexHull, KDTree
 from scipy.stats import pearsonr
 
@@ -81,7 +86,13 @@ def plot_error(
     return fig
 
 
-def plot_estimation_carpet(gt_nii, gp_nii, gtab, suptitle, **kwargs):
+def plot_estimation_carpet(
+    gt_nii: SpatialImage,
+    gp_nii: SpatialImage,
+    gtab: GradientTable,
+    suptitle: str,
+    **kwargs: Any,
+) -> Figure:
     from nireports.reportlets.modality.dwi import nii_to_carpetplot_data
     from nireports.reportlets.nuisance import plot_carpet
 
@@ -103,7 +114,7 @@ def plot_estimation_carpet(gt_nii, gp_nii, gtab, suptitle, **kwargs):
     return fig
 
 
-def plot_correlation(x, y, title):
+def plot_correlation(x: np.ndarray, y: np.ndarray, title: str) -> tuple[Figure, Any]:
     r = pearsonr(x, y)
 
     # Fit a linear curve and estimate its y-values and their error
@@ -127,7 +138,7 @@ def plot_correlation(x, y, title):
     return fig, r
 
 
-def calculate_sphere_pts(points, center):
+def calculate_sphere_pts(points: np.ndarray, center: ArrayLike) -> tuple[np.ndarray, np.ndarray]:
     """Calculate the location of each point when it is expanded out to the sphere."""
 
     kdtree = KDTree(points)  # tree of nearest points
@@ -144,7 +155,9 @@ def calculate_sphere_pts(points, center):
     return sphere_pts, i
 
 
-def compute_dmri_convex_hull(s, dirs, mask=None):
+def compute_dmri_convex_hull(
+    s: np.ndarray, dirs: np.ndarray, mask: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Compute the convex hull of the dMRI signal s."""
 
     if mask is None:
@@ -166,7 +179,13 @@ def compute_dmri_convex_hull(s, dirs, mask=None):
     return scaled_bvecs, sphere_idx, triang_idx
 
 
-def plot_surface(scaled_vecs, sphere_idx, triang_idx, title, cmap):
+def plot_surface(
+    scaled_vecs: np.ndarray,
+    sphere_idx: np.ndarray,
+    triang_idx: np.ndarray,
+    title: str,
+    cmap: str,
+) -> tuple[Figure, Any, Any]:
     """Plot a surface."""
 
     fig = plt.figure()
@@ -192,7 +211,7 @@ def plot_surface(scaled_vecs, sphere_idx, triang_idx, title, cmap):
     return fig, ax, surface
 
 
-def plot_signal_data(y, ax):
+def plot_signal_data(y: np.ndarray, ax: Any) -> None:
     """Plot the data provided as a scatter plot"""
 
     ax.scatter(
@@ -200,7 +219,15 @@ def plot_signal_data(y, ax):
     )
 
 
-def plot_prediction_surface(y, y_pred, S0, y_dirs, y_pred_dirs, title, cmap):
+def plot_prediction_surface(
+    y: np.ndarray,
+    y_pred: np.ndarray,
+    S0: float,
+    y_dirs: np.ndarray,
+    y_pred_dirs: np.ndarray,
+    title: str,
+    cmap: str,
+) -> tuple[Figure, Any, Any]:
     """Plot the prediction surface obtained by computing the convex hull of the
     predicted signal data, and plot the true data as a scatter plot."""
 

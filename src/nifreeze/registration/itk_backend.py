@@ -330,7 +330,16 @@ class ITK(Registration):
             return None
         return split_phase_encoding(matrix, phase_encoding_vector(self.phase_encoding, affine))
 
-    def _register(self, fixed, moving, affine, mask, index, init, window) -> np.ndarray:
+    def _register(
+        self,
+        fixed: np.ndarray,
+        moving: np.ndarray,
+        affine: np.ndarray,
+        mask: np.ndarray | None,
+        index: int,
+        init: np.ndarray | None,
+        window: tuple[float, float] | None,
+    ) -> np.ndarray:
         import itk
 
         if self.restricted and self.phase_encoding is None:

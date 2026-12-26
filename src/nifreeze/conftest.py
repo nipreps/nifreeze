@@ -24,6 +24,7 @@
 
 import os
 from pathlib import Path
+from typing import Any
 
 import nibabel as nb
 import numpy as np
@@ -36,7 +37,7 @@ test_workdir = os.getenv("TEST_WORK_DIR")
 _datadir = (Path(__file__).parent.parent.parent / "test" / "data").absolute()
 
 
-def pytest_report_header(config) -> str:
+def pytest_report_header(config: pytest.Config) -> str:
     return f"""\
 TEST_DATA_HOME={test_data_env}.
 TEST_OUTPUT_DIR={test_output_dir or "<unset> (output files will be discarded)"}.
@@ -45,7 +46,7 @@ TEST_WORK_DIR={test_workdir or "<unset> (intermediate files will be discarded)"}
 
 
 @pytest.fixture(autouse=True)
-def doctest_imports(doctest_namespace) -> None:
+def doctest_imports(doctest_namespace: dict[str, Any]) -> None:
     """Populates doctests with some conveniency imports."""
     doctest_namespace["np"] = np
     doctest_namespace["nb"] = nb

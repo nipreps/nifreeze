@@ -195,7 +195,7 @@ def sidecar_phase_encoding(filename: Path | str) -> str | None:
 
 
 def to_nifti(
-    dwi,
+    dwi: DWI,
     filename: Path | str | None = None,
     write_estimates: bool = False,
     order: int = 3,

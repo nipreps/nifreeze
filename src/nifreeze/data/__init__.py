@@ -23,6 +23,7 @@
 """Four-dimensional data representation in hard-disk and memory."""
 
 from pathlib import Path
+from typing import Any
 
 from nifreeze.data.base import NFHDF5_EXT, BaseDataset
 from nifreeze.data.dmri import DWI
@@ -32,7 +33,7 @@ from nifreeze.data.pet import PET
 def load(
     filename: Path | str,
     brainmask_file: Path | str | None = None,
-    **kwargs,
+    **kwargs: Any,
 ) -> BaseDataset | DWI | PET:
     """
     Load 4D data from a filename or an HDF5 file.

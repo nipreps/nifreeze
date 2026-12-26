@@ -22,9 +22,10 @@
 #
 """A diffusion kurtosis imaging (DKI) model with a normalized ``fit`` interface."""
 
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
+from dipy.core.gradients import GradientTable
 from dipy.reconst import multi_voxel
 from dipy.reconst.dki import DiffusionKurtosisModel as _DipyDKIModel
 
@@ -44,10 +45,10 @@ class _DropOrchestrationKwargs:
     Remove once the DIPY floor includes the fix.
     """
 
-    def __init__(self, func) -> None:
+    def __init__(self, func: Callable[..., Any]) -> None:
         self.func = func
 
-    def __call__(self, *args, **kwargs) -> Any:
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
         for key in _ORCHESTRATION_KWARGS:
             kwargs.pop(key, None)
         return self.func(*args, **kwargs)
@@ -56,12 +57,12 @@ class _DropOrchestrationKwargs:
 class DiffusionKurtosisModel(_DipyDKIModel):
     """A :obj:`~dipy.reconst.dki.DiffusionKurtosisModel` with uniform API."""
 
-    def __init__(self, gtab, *args, **kwargs) -> None:
+    def __init__(self, gtab: GradientTable, *args: Any, **kwargs: Any) -> None:
         super().__init__(gtab, *args, **kwargs)
         if not _DIPY_STRIPS_ORCHESTRATION and self.common_fit_method:
             self.fit_method = _DropOrchestrationKwargs(self.fit_method)
 
-    def fit(self, data, *, mask=None, **kwargs) -> Any:
+    def fit(self, data: np.ndarray, *, mask: np.ndarray | None = None, **kwargs: Any) -> Any:
         """Fit the model to data."""
         # No orchestration kwargs, or a path multi_fit does not cover: delegate.
         if not kwargs or not self.is_multi_method or self.is_iter_method:

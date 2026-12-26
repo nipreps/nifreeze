@@ -24,7 +24,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 import numpy as np
 from dipy.core.gradients import GradientTable
@@ -126,8 +126,8 @@ class GaussianProcessModel(ReconstModel):
         sigma_sq: float = 1.0,
         ell: float = 1.0,
         nvox_prefit: int | None = DEFAULT_NVOX_PREFIT,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> None:
         """A GP-based DWI model.
 
@@ -286,11 +286,7 @@ class GaussianProcessModel(ReconstModel):
         )
         return self._modelfit
 
-    def predict(
-        self,
-        gtab: GradientTable | np.ndarray,
-        **kwargs,
-    ) -> np.ndarray:
+    def predict(self, gtab: GradientTable | np.ndarray, **kwargs: Any) -> np.ndarray:
         """
         Predict using the Gaussian process model of the DWI signal for one or more gradients.
 

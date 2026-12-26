@@ -64,11 +64,15 @@ DKI requires at least 3 b-values (which can include b=0)."""
 """dMRI dataset DKI model insufficient shells error message."""
 
 
-def _exec_fit(model, data, chunk=None, **kwargs) -> tuple[Any, int | None]:
+def _exec_fit(
+    model: Any, data: np.ndarray, chunk: int | None = None, **kwargs: Any
+) -> tuple[Any, int | None]:
     return model.fit(data, **kwargs), chunk
 
 
-def _exec_predict(model, chunk=None, **kwargs) -> tuple[np.ndarray, int | None]:
+def _exec_predict(
+    model: Any, chunk: int | None = None, **kwargs: Any
+) -> tuple[np.ndarray, int | None]:
     """Propagate model parameters and call predict."""
     return np.squeeze(model.predict(**kwargs)), chunk
 
@@ -196,7 +200,9 @@ def _masked_volumes(
     return out
 
 
-def _append_bzero(dataobj, gtab, bzero=None) -> tuple[np.ndarray, GradientTable]:
+def _append_bzero(
+    dataobj: np.ndarray, gtab: GradientTable, bzero: np.ndarray | None = None
+) -> tuple[np.ndarray, GradientTable]:
     """Append a b-zero volume to diffusion data and update the gradient table.
 
     If provided, appends a b-zero (non-diffusion-weighted) volume to the
@@ -262,7 +268,7 @@ class BaseDWIModel(BaseModel):
         "_models": "List with one or more (if parallel execution) model instances",
     }
 
-    def __init__(self, dataset: DWI, max_b: float | int | None = None, **kwargs) -> None:
+    def __init__(self, dataset: DWI, max_b: float | int | None = None, **kwargs: Any) -> None:
         """
 
         Parameters
@@ -326,7 +332,7 @@ class BaseDWIModel(BaseModel):
 
         super().__init__(dataset, **kwargs)
 
-    def _fit(self, index: int | None = None, n_jobs: int | None = None, **kwargs) -> int:
+    def _fit(self, index: int | None = None, n_jobs: int | None = None, **kwargs: Any) -> int:
         """Fit the model chunk-by-chunk asynchronously"""
 
         if self._locked_fit is not None:
@@ -396,7 +402,7 @@ class BaseDWIModel(BaseModel):
 
         return n_jobs
 
-    def fit_predict(self, index: int | None = None, **kwargs) -> Union[np.ndarray, None]:
+    def fit_predict(self, index: int | None = None, **kwargs: Any) -> Union[np.ndarray, None]:
         """
         Predict asynchronously chunk-by-chunk the diffusion signal.
 
@@ -469,7 +475,7 @@ class AverageDWIModel(ExpectationModel):
         atol_low: float = BVAL_ATOL,
         atol_high: float = BVAL_ATOL,
         detrend: bool = False,
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         r"""
 
@@ -497,7 +503,7 @@ class AverageDWIModel(ExpectationModel):
         self._atol_high = atol_high
         self._detrend = detrend
 
-    def fit_predict(self, index: int | None = None, *_, **kwargs) -> np.ndarray:
+    def fit_predict(self, index: int | None = None, *_: Any, **kwargs: Any) -> np.ndarray:
         """Return the average map."""
 
         if index is None:
@@ -584,7 +590,7 @@ class GPModel(BaseDWIModel):
     _modelargs = ("kernel_model", "beta_l", "beta_a", "sigma_sq", "ell", "nvox_prefit")
     _model_class = "nifreeze.model._dipy.GaussianProcessModel"
 
-    def _fit(self, index: int | None = None, n_jobs: int | None = None, **kwargs) -> int:
+    def _fit(self, index: int | None = None, n_jobs: int | None = None, **kwargs: Any) -> int:
         """Fit a single Gaussian process over all masked voxels."""
 
         if self._locked_fit is not None:
@@ -610,7 +616,7 @@ class GPModel(BaseDWIModel):
         self._models = [gp.fit(train, gtab)]
         return 1
 
-    def fit_predict(self, index: int | None = None, **kwargs) -> Union[np.ndarray, None]:
+    def fit_predict(self, index: int | None = None, **kwargs: Any) -> Union[np.ndarray, None]:
         """Fit the GP (LOVO or single-fit) and predict the held-out orientation."""
 
         kwargs.pop("omp_nthreads", None)
@@ -646,7 +652,7 @@ class GPLOOModel(ClosedFormLOVOMixin, GPModel):
         self,
         dataset: DWI,
         hyperparameters: str | Path | Mapping[str, Any] | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         """
 
@@ -718,7 +724,7 @@ class GQIKRRModel(ClosedFormLOVOMixin, GQIModel):
         dataset: DWI,
         krr_lambda: float | None = DEFAULT_RIDGE,
         krr_lambda_grid: Sequence[float] = DEFAULT_KRR_LAMBDA_GRID,
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         """
 

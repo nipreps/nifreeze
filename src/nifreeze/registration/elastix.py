@@ -253,7 +253,16 @@ class Elastix(Registration):
     ) -> None:
         super().__init__(get_settings(align_config), seed=seed, **kwargs)
 
-    def _register(self, fixed, moving, affine, mask, index, init, window) -> np.ndarray:
+    def _register(
+        self,
+        fixed: np.ndarray,
+        moving: np.ndarray,
+        affine: np.ndarray,
+        mask: np.ndarray | None,
+        index: int,
+        init: np.ndarray | None,
+        window: tuple[float, float] | None,
+    ) -> np.ndarray:
         import itk
 
         mask = np.ones(fixed.shape, dtype=bool) if mask is None else np.asanyarray(mask, bool)
