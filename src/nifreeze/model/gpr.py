@@ -256,7 +256,9 @@ class DiffusionGPR(GaussianProcessRegressor):
             # Keep the (absolute) projected-gradient tolerance in unscaled units
             options["gtol"] = options.get("gtol", LBFGS_DEFAULT_GTOL) * scale
 
-            def scaled_obj_func(theta: np.ndarray, eval_gradient: bool = True):
+            def scaled_obj_func(
+                theta: np.ndarray, eval_gradient: bool = True
+            ) -> float | tuple[float, np.ndarray]:
                 if eval_gradient:
                     value, gradient = obj_func(theta, eval_gradient)
                     return value * scale, gradient * scale
@@ -289,7 +291,7 @@ class DiffusionGPR(GaussianProcessRegressor):
                 options=options,
                 args=(self.eval_gradient,),
                 tol=self.tol,
-            )  # type: ignore[call-overload]
+            )
             return opt_res.x, opt_res.fun
 
         if callable(self.optimizer):
@@ -570,7 +572,7 @@ class MultiShellKernel(KernelOperator):
     def _set_k1(self, value: Kernel) -> None:
         self._k1 = value
 
-    k1 = property(_get_k1, _set_k1)  # type: ignore[assignment]
+    k1 = property(_get_k1, _set_k1)
 
     def _get_k2(self) -> Kernel:
         """:class:`~sklearn.gaussian_process.kernels.Kernel`: Second base kernel
@@ -581,7 +583,7 @@ class MultiShellKernel(KernelOperator):
     def _set_k2(self, value: Kernel) -> None:
         self._k2 = value
 
-    k2 = property(_get_k2, _set_k2)  # type: ignore[assignment]
+    k2 = property(_get_k2, _set_k2)
 
     def get_params(self, deep: bool = True) -> dict:
         # ``clone()`` calls ``get_params(deep=False)`` and re-invokes ``__init__``,

@@ -51,7 +51,7 @@ class ModelFactory:
     """A factory for instantiating data models."""
 
     @staticmethod
-    def init(model: str | None = None, **kwargs):
+    def init(model: str | None = None, **kwargs) -> "BaseModel":
         """
         Instantiate a diffusion model.
 
@@ -144,7 +144,7 @@ class BaseModel(ABC):
         ),
     }
 
-    def __init__(self, dataset, **kwargs):
+    def __init__(self, dataset, **kwargs) -> None:
         """Base initialization."""
 
         self._locked_fit = None
@@ -221,7 +221,7 @@ class BaseModel(ABC):
 class TrivialModel(BaseModel):
     """A trivial model that returns a given map always."""
 
-    def __init__(self, dataset, predicted=None, **kwargs):
+    def __init__(self, dataset, predicted=None, **kwargsq) -> None:
         """Implement object initialization."""
 
         super().__init__(dataset, **kwargs)

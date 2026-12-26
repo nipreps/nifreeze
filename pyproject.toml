@@ -163,13 +163,20 @@ version-file = "src/nifreeze/_version.py"
 #
 
 [tool.mypy]
+strict = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 warn_unreachable = true
 check_untyped_defs = true
 # The prediction-gallery package lives under docs/ (docs tooling, not shipped).
 mypy_path = "docs/sphinxext"
 # Environments and dashboards that asv builds when the benchmarks run locally
-exclude = ["^benchmarks/env/", "^benchmarks/html/"]
+exclude = [
+  "^docs/",
+  "^benchmarks/",
+  "^scripts/",
+  "^test/",
+  "^tools/",
+]
 
 [[tool.mypy.overrides]]
 module = [

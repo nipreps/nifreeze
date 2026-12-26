@@ -76,7 +76,7 @@ class AntsRegistration(Ants):
 
     def __init__(
         self, workdir: Path | str, seed: int | None = 12345, align_config: Any = None, **kwargs
-    ):
+    ) -> None:
         super().__init__(align_config, seed=seed, workdir=workdir, **kwargs)
 
 
