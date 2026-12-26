@@ -23,7 +23,7 @@
 """Base infrastructure for nifreeze's models."""
 
 from abc import ABC, ABCMeta, abstractmethod
-from typing import Any
+from typing import Any, Protocol
 from warnings import warn
 
 import numpy as np
@@ -44,6 +44,29 @@ SINGLE_FIT_CANARY_MSG = (
     "validates the implementation rather than being a genuine prediction."
 )
 """Single-fit canary warning message."""
+
+
+class FittingModel(Protocol):
+    """Interface for external models passed to the fitting helper.
+
+    These models are distinct from NiFreeze's ``BaseModel``: they expose ``fit`` rather
+    than ``fit_predict``.
+    """
+
+    def fit(self, data: np.ndarray, **kwargs: Any) -> Any:
+        """Fit the model to data and return the fitted object."""
+        ...
+
+
+class PredictingModel(Protocol):
+    """Interface for fitted external models passed to the prediction helper.
+
+    These objects expose ``predict`` rather than NiFreeze's ``fit_predict``.
+    """
+
+    def predict(self, **kwargs: Any) -> Any:
+        """Predict using the supplied model-specific arguments."""
+        ...
 
 
 class SingleFitCanaryWarning(UserWarning):

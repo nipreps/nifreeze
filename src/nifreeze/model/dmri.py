@@ -39,7 +39,7 @@ from nifreeze.data.dmri.utils import (
 )
 from nifreeze.data.filtering import BVAL_ATOL, dwi_select_shells, grand_mean_normalization
 from nifreeze.model._dipy import GP_JITTER, GaussianProcessModel
-from nifreeze.model.base import BaseModel, ExpectationModel
+from nifreeze.model.base import BaseModel, ExpectationModel, FittingModel, PredictingModel
 from nifreeze.model.gpr import uses_bvalue
 from nifreeze.model.gqi import DEFAULT_RIDGE
 from nifreeze.model.lovo import (
@@ -65,13 +65,13 @@ DKI requires at least 3 b-values (which can include b=0)."""
 
 
 def _exec_fit(
-    model: Any, data: np.ndarray, chunk: int | None = None, **kwargs: Any
+    model: FittingModel, data: np.ndarray, chunk: int | None = None, **kwargs: Any
 ) -> tuple[Any, int | None]:
     return model.fit(data, **kwargs), chunk
 
 
 def _exec_predict(
-    model: Any, chunk: int | None = None, **kwargs: Any
+    model: PredictingModel, chunk: int | None = None, **kwargs: Any
 ) -> tuple[np.ndarray, int | None]:
     """Propagate model parameters and call predict."""
     return np.squeeze(model.predict(**kwargs)), chunk

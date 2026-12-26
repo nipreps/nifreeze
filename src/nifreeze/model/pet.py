@@ -33,7 +33,7 @@ from scipy import linalg as la
 from scipy.interpolate import BSpline
 
 from nifreeze.data.pet import PET
-from nifreeze.model.base import BaseModel
+from nifreeze.model.base import BaseModel, FittingModel, PredictingModel
 
 PET_OBJECT_ERROR_MSG = "Dataset MUST be a PET object."
 """PET object error message."""
@@ -67,13 +67,13 @@ MIN_TIMEPOINTS_ERROR_MSG = """\
 
 
 def _exec_fit(
-    model: Any, data: np.ndarray, chunk: int | None = None, **kwargs: Any
+    model: FittingModel, data: np.ndarray, chunk: int | None = None, **kwargs: Any
 ) -> tuple[Any, int | None]:
     return model.fit(data, **kwargs), chunk
 
 
 def _exec_predict(
-    model: Any, chunk: int | None = None, **kwargs: Any
+    model: PredictingModel, chunk: int | None = None, **kwargs: Any
 ) -> tuple[np.ndarray, int | None]:
     """Propagate model parameters and call predict."""
     return np.squeeze(model.predict(**kwargs)), chunk
