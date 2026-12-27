@@ -266,7 +266,9 @@ class TrivialModel(BaseModel):
         """Return the reference map."""
 
         # No need to check fit (if not fitted, has raised already)
-        return self._locked_fit
+        if isinstance(self._locked_fit, np.ndarray):
+            return self._locked_fit
+        return None
 
 
 class ExpectationModel(BaseModel):
