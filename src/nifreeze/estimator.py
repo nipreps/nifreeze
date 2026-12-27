@@ -55,6 +55,9 @@ GEM_ESTIMATES_ERROR_MSG = (
     "GEM estimates the eddy currents of a DWI: give the estimator estimates='eddy', not {field!r}."
 )
 """GEM asked for other estimates than the eddy currents error message."""
+MISSING_PREDICTION_ERROR_MSG = "Model did not produce a prediction for volume {index}"
+"""Runtime error message when the transformation cannot be computed due to a missing precition."""
+
 FIT_MSG = "Fit&predict"
 REG_MSG = "Realign"
 
@@ -366,6 +369,8 @@ class Estimator:
 
                 # fit the model
                 predicted = model.fit_predict(i, **fit_pred_kwargs)
+                if predicted is None:
+                    raise RuntimeError(MISSING_PREDICTION_ERROR_MSG.format(index=i))
 
                 # Start from the current mapping, every estimate composed (left by a
                 # previous estimator of the chain, or stored in the dataset)
