@@ -143,16 +143,16 @@ def calculate_sphere_pts(points: np.ndarray, center: ArrayLike) -> tuple[np.ndar
 
     kdtree = KDTree(points)  # tree of nearest points
     # d is an array of distances, i is an array of indices
-    d, i = kdtree.query(center, points.shape[0])
-    d = np.atleast_1d(d)
-    i = np.atleast_1d(i)
+    d, i = kdtree.query(np.asarray(center, dtype=float), points.shape[0])
+    distances = np.atleast_1d(d)
+    indices = np.atleast_1d(i)
     sphere_pts = np.zeros(points.shape, dtype=float)
 
-    radius = np.amax(d)
+    radius = np.amax(distances)
     for p in range(points.shape[0]):
-        sphere_pts[p] = points[i[p]] * radius / d[p]
+        sphere_pts[p] = points[indices[p]] * radius / distances[p]
     # points and the indices for where they were in the original lists
-    return sphere_pts, i
+    return sphere_pts, indices
 
 
 def compute_dmri_convex_hull(
