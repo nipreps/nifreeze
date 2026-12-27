@@ -123,19 +123,19 @@ class GeneralizedQSamplingModel(OdfModel):
                more faithfully than ``"gqi2"`` (see
                :ref:`gqi-reconstruction-fidelity`). Anyone cross-referencing
                DIPY should note the changed default.
-        sampling_length : float, optional
+        sampling_length : :obj:`float`, optional
             Diffusion sampling length :math:`\sigma` (``lambda`` in Yeh Eq. 9);
             recommended range 1--1.3.
         sphere : :obj:`~dipy.core.sphere.Sphere`, optional
             ODF sampling sphere. When given, ``recursion_level`` is ignored.
-        recursion_level : int, optional
+        recursion_level : :obj:`int`, optional
             Subdivision level of the icosahedral ODF sampling sphere built when
             ``sphere`` is not provided; higher values give a denser sphere.
             Defaults to :data:`DEFAULT_SPHERE_RECURSION_LEVEL`. See
             :ref:`gqi-sphere-density` for the experiment justifying the default
             (past the fidelity knee for both single-shell and grid acquisitions,
             while denser spheres only keep paying off for grid/multi-shell data).
-        ridge : float, optional
+        ridge : :obj:`float`, optional
             Ridge :math:`\lambda` of the signal prediction (see
             :meth:`GeneralizedQSamplingFit.predict`). Defaults to
             :data:`DEFAULT_RIDGE`.
@@ -250,7 +250,7 @@ class GeneralizedQSamplingFit(OdfFit):
             Gradients of the predicted signal.
         S0 : :obj:`~numpy.ndarray`, optional
             Unused.
-        ridge : float, optional
+        ridge : :obj:`float`, optional
             Ridge :math:`\lambda`, in units of :math:`\mathbf{G}`. Defaults to
             the model's ``ridge``.
 
@@ -292,7 +292,7 @@ def gqi_kernel(gtab, param_lambda, sphere, method="standard"):
     ----------
     gtab : :obj:`~dipy.core.gradients.GradientTable`
         The gradient table for which the kernel is computed.
-    param_lambda : float
+    param_lambda : :obj:`float`
         The GQI sampling length (:math:`\lambda`).
     sphere : :obj:`~dipy.core.sphere.Sphere`
         The sphere whose vertices define the ODF sampling directions.

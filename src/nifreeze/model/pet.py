@@ -91,9 +91,9 @@ def _build_bspline_knots(x, n_ctrl, order):
     x : :obj:`~numpy.ndarray`
         1D monotonically increasing values defining the domain
         ``[x[0], x[-1]]``. Only the first and last values are used.
-    n_ctrl : int
+    n_ctrl : :obj:`int`
         Number of control points for the spline.
-    order : int
+    order : :obj:`int`
         Order of the spline.
 
     Returns
