@@ -450,7 +450,7 @@ class ClosedFormLOVOMixin:
     # Provided by the model classes this mixin is combined with
     _dataset: Any
     _data_mask: np.ndarray
-    _locked_fit: bool | None
+    _locked_fit: np.ndarray | bool | None
 
     def __init__(
         self,
