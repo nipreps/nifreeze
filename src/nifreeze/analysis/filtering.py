@@ -49,4 +49,4 @@ def normalize(x: np.ndarray) -> np.ndarray:
         Normalized data.
     """
 
-    return (x - np.mean(x)) / np.std(x)
+    return np.asarray((x - np.mean(x)) / np.std(x))

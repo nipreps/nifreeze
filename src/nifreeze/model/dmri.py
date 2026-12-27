@@ -530,8 +530,8 @@ class AverageDWIModel(ExpectationModel):
 
         # Calculate the average
         if self._stat == "median":
-            return np.median(shelldata, axis=0)
-        return np.mean(shelldata, axis=0)
+            return np.asarray(np.median(shelldata, axis=0))
+        return np.asarray(np.mean(shelldata, axis=0))
 
 
 class DTIModel(BaseDWIModel):
@@ -711,7 +711,7 @@ class GPLOOModel(ClosedFormLOVOMixin, GPModel):
             self._kernel = self._resolve_kernel(gradients)
         covariance = self._kernel(_gp_design(gradients, self._kernel))
         covariance[np.diag_indices_from(covariance)] += GP_JITTER
-        return covariance
+        return np.asarray(covariance)
 
 
 class GQIKRRModel(ClosedFormLOVOMixin, GQIModel):
@@ -770,7 +770,7 @@ class GQIKRRModel(ClosedFormLOVOMixin, GQIModel):
                 self._krr_lambda_grid,
                 shells=[self._shells(gradients)],
             )
-        return gram + self._krr_lambda * np.eye(len(gram))
+        return np.asarray(gram + self._krr_lambda * np.eye(len(gram)))
 
     def _shells(self, gradients: np.ndarray) -> np.ndarray:
         from nifreeze.model.gqi import shell_bvalues
@@ -779,7 +779,7 @@ class GQIKRRModel(ClosedFormLOVOMixin, GQIModel):
 
     def _postprocess(self, predicted: np.ndarray) -> np.ndarray:
         # Diffusion signals are non-negative (as in GQI's own prediction)
-        return np.maximum(predicted, 0)
+        return np.asarray(np.maximum(predicted, 0))
 
 
 def _gp_design(gradients: np.ndarray, kernel: Kernel) -> np.ndarray:

@@ -353,7 +353,7 @@ def _rotation(matrix: np.ndarray) -> np.ndarray:
     voxel sizes do not bend directions. For a rigid motion, it is the motion's rotation.
     """
     u, _, vt = np.linalg.svd(np.asanyarray(matrix, dtype=float)[:3, :3])
-    return u @ vt
+    return np.asarray(u @ vt)
 
 
 def _frame_flip(affine: np.ndarray, frame: str) -> np.ndarray:
@@ -403,7 +403,7 @@ def bvecs_to_ras(bvecs: np.ndarray, affine: np.ndarray, frame: str) -> np.ndarra
 
     """
     bvecs = np.asanyarray(bvecs, dtype=float)
-    return (bvecs * _frame_flip(affine, frame)) @ _rotation(affine).T
+    return np.asarray((bvecs * _frame_flip(affine, frame)) @ _rotation(affine).T)
 
 
 def bvecs_from_ras(bvecs: np.ndarray, affine: np.ndarray, frame: str) -> np.ndarray:
@@ -436,7 +436,7 @@ def bvecs_from_ras(bvecs: np.ndarray, affine: np.ndarray, frame: str) -> np.ndar
 
     """
     bvecs = np.asanyarray(bvecs, dtype=float)
-    return (bvecs @ _rotation(affine)) * _frame_flip(affine, frame)
+    return np.asarray((bvecs @ _rotation(affine)) * _frame_flip(affine, frame))
 
 
 def realign_bvecs(bvecs: np.ndarray, matrix: np.ndarray) -> np.ndarray:
@@ -471,4 +471,4 @@ def realign_bvecs(bvecs: np.ndarray, matrix: np.ndarray) -> np.ndarray:
 
     """
     # Row vectors: (R^-1 g)^T = g^T R, as R is orthogonal
-    return np.asanyarray(bvecs, dtype=float) @ _rotation(matrix)
+    return np.asarray(np.asanyarray(bvecs, dtype=float) @ _rotation(matrix))

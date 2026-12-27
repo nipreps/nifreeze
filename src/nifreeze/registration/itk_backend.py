@@ -379,7 +379,7 @@ class ITK(Registration):
             total = np.eye(4)
             for member in members:  # applied last first
                 total = total @ _matrix(member)
-        return frame @ total @ np.linalg.inv(frame)
+        return np.asarray(frame @ total @ np.linalg.inv(frame))
 
     def _transform(
         self, start: np.ndarray, centre: np.ndarray, index: int

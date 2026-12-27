@@ -219,7 +219,7 @@ class _View:
         mapped = nb.affines.apply_affine(mapping, self.points(corners))  # type: ignore[no-untyped-call]
         image = mapped @ self.matrix.T + self.offset
         linear = np.stack([image[1] - image[0], image[2] - image[0]], axis=1)
-        return np.c_[linear, image[0] - linear @ corners[0]]
+        return np.asarray(np.c_[linear, image[0] - linear @ corners[0]])
 
     def pixel(self, xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The cut's rows and columns under panel points ``(N, 2)``."""
@@ -234,7 +234,7 @@ class _View:
         data = data[tuple(slice(low[axis], high[axis]) for axis in rest)]
         if rest.index(ay) != 0:
             data = data.T
-        return data[:: -1 if sy < 0 else 1, :: -1 if sx < 0 else 1]
+        return np.asarray(data[:: -1 if sy < 0 else 1, :: -1 if sx < 0 else 1])
 
     def outline(self, mask: np.ndarray) -> str:
         """The outline of a mask's cut (as drawn), as SVG path data on the panel."""
@@ -487,7 +487,7 @@ def _quiver(view: _View, mapping: np.ndarray, mask: np.ndarray, magnify: float) 
 
 def _dial(view: _View) -> np.ndarray:
     """The centre of the b-vector's compass, in the cut's top-right corner."""
-    return view.origin + np.array([view.size[0] - COMPASS - 2.0, COMPASS + 2.0])
+    return np.asarray(view.origin + np.array([view.size[0] - COMPASS - 2.0, COMPASS + 2.0]))
 
 
 def _compass(view: _View, bvec: np.ndarray, travel: np.ndarray) -> str:
@@ -518,7 +518,7 @@ def _resample(matrix: np.ndarray, image: nb.Nifti1Image, order: int) -> np.ndarr
     """An image resampled on its own grid at the points ``matrix`` maps it to."""
     grid = ImageGrid(shape=image.shape[:3], affine=image.affine)
     moved = apply(nt.linear.Affine(matrix, reference=grid), image, order=order)
-    return np.asanyarray(moved.dataobj)
+    return np.asarray(moved.dataobj)
 
 
 def _frames(dataset: DWI, index: int, field: np.ndarray) -> dict[str, np.ndarray]:

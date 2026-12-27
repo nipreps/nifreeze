@@ -114,7 +114,7 @@ def create_single_fiber_evecs(theta: float = 0, phi: float = 0) -> np.ndarray:
     angles = np.array([theta, phi])
     sticks = np.array(sphere2cart(1, np.deg2rad(angles[0]), np.deg2rad(angles[1])))  # type: ignore[no-untyped-call]
     evecs = all_tensor_evecs(sticks)  # type: ignore[no-untyped-call]
-    return evecs
+    return np.asarray(evecs)
 
 
 def create_random_polar_coordinates(
@@ -249,7 +249,7 @@ def single_fiber_voxel(
     evecs = create_single_fiber_evecs(theta=theta, phi=phi)
 
     # Generate some data
-    return single_tensor(gtab, S0=S0, evals=evals, evecs=evecs, snr=snr, rng=rng)
+    return np.asarray(single_tensor(gtab, S0=S0, evals=evals, evecs=evecs, snr=snr, rng=rng))
 
 
 def create_random_polar_angles(
@@ -793,4 +793,4 @@ def compute_pet_noise_sd(
 
     numerator = np.exp(lambda_ * t) * c
     ratio = numerator / delta
-    return scale_factor * (ratio**0.5)
+    return np.asarray(scale_factor * (ratio**0.5))

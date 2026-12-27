@@ -80,7 +80,7 @@ def displacements_within_mask(
 
     # Compute the difference (displacement) between the test and reference transformations
     diffs = targets - xyz if reference_xfm is None else targets - reference_xfm.map(xyz)
-    return np.linalg.norm(diffs, axis=-1)
+    return np.asarray(np.linalg.norm(diffs, axis=-1))
 
 
 def compute_fd_from_transform(
@@ -150,7 +150,7 @@ def compute_fd_from_motion(motion_parameters: np.ndarray, radius: float = RADIUS
     rotation_displacement = d_rotations * radius
 
     # Compute FD as sum of absolute differences
-    return np.sum(np.abs(d_translations) + np.abs(rotation_displacement), axis=1)
+    return np.asarray(np.sum(np.abs(d_translations) + np.abs(rotation_displacement), axis=1))
 
 
 def extract_motion_parameters(affine: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -201,7 +201,7 @@ def phase_encoding_vector(phase_encoding: str, affine: np.ndarray) -> np.ndarray
     """
     column = np.asarray(affine, dtype=float)[:3, "ijk".index(phase_encoding[0])]
     sign = -1.0 if phase_encoding.endswith("-") else 1.0
-    return sign * column / np.linalg.norm(column) + 0.0  # no negative zeros
+    return np.asarray(sign * column / np.linalg.norm(column) + 0.0)  # no negative zeros
 
 
 def split_phase_encoding(

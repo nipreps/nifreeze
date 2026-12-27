@@ -137,7 +137,7 @@ def lovo_smoother(
         np.fill_diagonal(smoother, 0.0)
     if shells is not None:
         smoother = _shell_means(smoother, np.asarray(shells, dtype=float))
-    return smoother
+    return np.asarray(smoother)
 
 
 def _shell_means(smoother: np.ndarray, shells: np.ndarray) -> np.ndarray:
@@ -166,7 +166,7 @@ def _shell_means(smoother: np.ndarray, shells: np.ndarray) -> np.ndarray:
     own[rows, target] = 1.0 / counts[rows, target]
     smoother = smoother + (own - shares) @ members.T
     np.fill_diagonal(smoother, 0.0)
-    return smoother
+    return np.asarray(smoother)
 
 
 def lovo_error(smoother: np.ndarray, signals: np.ndarray) -> float:

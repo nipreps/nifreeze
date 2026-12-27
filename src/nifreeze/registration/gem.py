@@ -257,7 +257,7 @@ def field_of_view_centre(affine: Any, shape: Sequence[int]) -> np.ndarray:
 
     """
     middle = (np.asarray(shape[:3], dtype=float) - 1) / 2
-    return np.asarray(affine, dtype=float)[:3] @ np.r_[middle, 1.0]
+    return np.asarray(np.asarray(affine, dtype=float)[:3] @ np.r_[middle, 1.0])
 
 
 def geometric_mean(bvals: Any) -> float:
@@ -298,7 +298,7 @@ def field_slopes(fields: Any, direction: Any) -> np.ndarray:
 
     """
     fields = np.asarray(fields, dtype=float)
-    return np.einsum("i,nij->nj", _unit(direction), np.eye(3) - fields[:, :3, :3])
+    return np.asarray(np.einsum("i,nij->nj", _unit(direction), np.eye(3) - fields[:, :3, :3]))
 
 
 def _as_matrix(value: Any) -> np.ndarray:
@@ -348,7 +348,7 @@ class EddyTensor:
 
     def scales(self, bvals: Any) -> np.ndarray:
         """How much each b-value scales the slopes: :math:`(b / b_\\text{ref})^p`."""
-        return (np.asarray(bvals, dtype=float) / self.b_ref) ** self.exponent
+        return np.asarray((np.asarray(bvals, dtype=float) / self.b_ref) ** self.exponent)
 
     def rescaled(self, b_ref: float) -> EddyTensor:
         """The same fields, with :math:`C` given at another reference b-value."""
@@ -367,7 +367,7 @@ class EddyTensor:
 
         """
         table = _table(gradients)
-        return self.scales(table[:, 3])[:, np.newaxis] * (table[:, :3] @ self.matrix.T)
+        return np.asarray(self.scales(table[:, 3])[:, np.newaxis] * (table[:, :3] @ self.matrix.T))
 
     def fields(self, gradients: Any, direction: Any) -> np.ndarray:
         """
@@ -567,7 +567,7 @@ class _Problem:
 
     def pack(self, matrix: np.ndarray, exponent: float) -> np.ndarray:
         """The parameters of a matrix :math:`C` and an exponent."""
-        return np.r_[np.ravel(matrix) * self.radius, exponent]
+        return np.array(np.r_[np.ravel(matrix) * self.radius, exponent])
 
     def _rows(self, theta: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The matrix :math:`C`, each volume's scale and its voxel-frame slopes."""
@@ -957,7 +957,7 @@ class GEM:
         points = (index + (shrink - 1) / 2) * spacing  # the centres of the shrunk voxels
         sampling = stage.get("sampling", "none")
         if sampling == "none":
-            return points
+            return np.asarray(points)
         rng = np.random.default_rng(None if self.seed is None else self.seed + number)
         count = len(points)
         if "samples" in stage:
@@ -970,7 +970,7 @@ class GEM:
             chosen = np.sort(rng.choice(len(points), count, replace=False))
         # As ITK's samplers do, each point moves at random within its (shrunk) voxel
         jitter = rng.uniform(-0.5, 0.5, size=(count, 3)) * shrink * spacing
-        return points[chosen] + jitter
+        return np.asarray(points[chosen] + jitter)
 
     def _problem(
         self,

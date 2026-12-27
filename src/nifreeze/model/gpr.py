@@ -388,7 +388,7 @@ class ExponentialKriging(Kernel):
         C_theta = exponential_covariance(thetas, self.beta_a)
 
         if not eval_gradient:
-            return self.beta_l * C_theta
+            return np.asarray(self.beta_l * C_theta)
 
         # scikit-learn expects gradients w.r.t. the *log* of each hyperparameter.
         K_gradient = np.zeros((*thetas.shape, 2))
@@ -494,7 +494,7 @@ class SphericalKriging(Kernel):
         C_theta = spherical_covariance(thetas, self.beta_a)
 
         if not eval_gradient:
-            return self.beta_l * C_theta
+            return np.array(self.beta_l * C_theta)
 
         # scikit-learn expects gradients w.r.t. the *log* of each hyperparameter.
         deriv_a = np.zeros_like(thetas)
@@ -668,11 +668,11 @@ class MultiShellKernel(KernelOperator):
             K2, g2 = self.k2(X_b, Y_b, eval_gradient=True)
             return K1 * K2, np.dstack((g1 * K2[:, :, np.newaxis], g2 * K1[:, :, np.newaxis]))
 
-        return self.k1(X_o, Y_o) * self.k2(X_b, Y_b)
+        return np.asarray(self.k1(X_o, Y_o) * self.k2(X_b, Y_b))
 
     def diag(self, X: npt.ArrayLike) -> np.ndarray:
         X_o, X_b = self._split(np.asarray(X))
-        return self.k1.diag(X_o) * self.k2.diag(X_b)
+        return np.asarray(self.k1.diag(X_o) * self.k2.diag(X_b))
 
     def __repr__(self) -> str:
         return f"MultiShellKernel({self.k1} * {self.k2})"
@@ -731,7 +731,7 @@ def exponential_covariance(theta: np.ndarray, a: float) -> np.ndarray:
     .. footbibliography::
 
     """
-    return np.exp(-theta / a)
+    return np.array(np.exp(-theta / a))
 
 
 def spherical_covariance(theta: np.ndarray, a: float) -> np.ndarray:
@@ -770,7 +770,7 @@ def spherical_covariance(theta: np.ndarray, a: float) -> np.ndarray:
     .. footbibliography::
 
     """
-    return np.where(theta <= a, 1 - 1.5 * theta / a + 0.5 * (theta**3) / (a**3), 0.0)
+    return np.asarray(np.where(theta <= a, 1 - 1.5 * theta / a + 0.5 * (theta**3) / (a**3), 0.0))
 
 
 def compute_pairwise_angles(
@@ -836,4 +836,4 @@ def compute_pairwise_angles(
     cosines = np.clip(cosine_similarity(X, Y, dense_output=dense_output), -1.0, 1.0)
     thetas = np.arccos(np.abs(cosines)) if closest_polarity else np.arccos(cosines)
     thetas[np.abs(thetas) < THETA_EPSILON] = 0.0
-    return thetas
+    return np.array(thetas)

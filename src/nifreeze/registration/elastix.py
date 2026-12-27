@@ -130,10 +130,12 @@ def _coded(data: np.ndarray, window: tuple[float, float]) -> np.ndarray:
     """
     a_min, a_max = window
     if np.issubdtype(data.dtype, np.integer):
-        return np.clip(data, int(np.ceil(a_min)), int(np.floor(a_max))).astype("float32")
+        return np.asarray(
+            np.clip(data, int(np.ceil(a_min)), int(np.floor(a_max))).astype("float32")
+        )
     step = (a_max - a_min) / WINDOW_LEVELS
     codes = np.round((np.clip(data, a_min, a_max) - a_min) / step)
-    return (codes * step + a_min).astype("float32")
+    return np.asarray((codes * step + a_min).astype("float32"))
 
 
 def _quantile(data: np.ndarray, q: float) -> float:
@@ -158,7 +160,7 @@ def _winsorize(data: np.ndarray, lower: float, upper: float) -> np.ndarray:
     """Clip to two quantiles and rescale to [0, 1], in double precision as ANTs does."""
     low, high = _quantile(data, lower), _quantile(data, upper)
     values = np.asarray(data, dtype="float64")
-    return np.clip((values - low) / (high - low), 0.0, 1.0).astype("float32")
+    return np.asarray(np.clip((values - low) / (high - low), 0.0, 1.0).astype("float32"))
 
 
 def _to_itk(data: np.ndarray, affine: np.ndarray, pixel: str = "float32") -> Any:
@@ -335,4 +337,4 @@ class Elastix(Registration):
         finally:
             threader.SetGlobalMaximumNumberOfThreads(previous[0])
             threader.SetGlobalDefaultNumberOfThreads(previous[1])
-        return LPS @ total @ LPS
+        return np.asarray(LPS @ total @ LPS)

@@ -287,7 +287,7 @@ class BSplinePETModel(BasePETModel):
         datashape = self._dataset.shape3d
 
         if brainmask is None:
-            return predicted.reshape(datashape)
+            return np.asarray(predicted.reshape(datashape))
 
         retval = np.zeros(datashape, dtype=self._dataset.dataobj.dtype)
         retval[brainmask] = predicted

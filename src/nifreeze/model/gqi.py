@@ -212,13 +212,11 @@ class GeneralizedQSamplingFit(OdfFit):
         if sphere is None:
             # ``model.kernel`` is the forward (n_gradients, n_vertices) kernel,
             # applied directly (matching DIPY's ``odf``).
-            return self.data @ self.model.kernel
+            return np.asarray(self.data @ self.model.kernel)
 
-        return self.data @ gqi_kernel(
-            self.model.gtab,
-            self.model.Lambda,
-            sphere,
-            method=self.model.method,
+        return np.asarray(
+            self.data
+            @ gqi_kernel(self.model.gtab, self.model.Lambda, sphere, method=self.model.method)
         )
 
     def predict(
@@ -293,7 +291,7 @@ class GeneralizedQSamplingFit(OdfFit):
         # (n_predicted, n_fitted) weights of the deviations from the shell means
         weights = np.linalg.solve(gram + ridge * np.eye(len(gram)), cross).T
         predicted = data @ weights.T - means @ (members.T @ weights.T) + means[..., nearest]
-        return np.maximum(predicted, 0)
+        return np.asarray(np.maximum(predicted, 0))
 
 
 def gqi_kernel(
@@ -330,13 +328,13 @@ def gqi_kernel(
 
     if method == "gqi2":
         H = squared_radial_component
-        return np.real(H(np.dot(b_vector, sphere.vertices.T) * param_lambda))
+        return np.asarray(np.real(H(np.dot(b_vector, sphere.vertices.T) * param_lambda)))
     elif method != "standard":
         warnings.warn(
             f'GQI model "{method}" unknown, falling back to "standard".',
             stacklevel=1,
         )
-    return np.real(np.sinc(np.dot(b_vector, sphere.vertices.T) * param_lambda / np.pi))
+    return np.asarray(np.real(np.sinc(np.dot(b_vector, sphere.vertices.T) * param_lambda / np.pi)))
 
 
 def sphere_gram(kernel: np.ndarray, other: np.ndarray | None = None) -> np.ndarray:
@@ -362,7 +360,7 @@ def sphere_gram(kernel: np.ndarray, other: np.ndarray | None = None) -> np.ndarr
 
     """
     other = kernel if other is None else other
-    return kernel @ other.T / kernel.shape[1]
+    return np.asarray(kernel @ other.T / kernel.shape[1])
 
 
 def shell_bvalues(bvals: ArrayLike) -> np.ndarray:
@@ -375,4 +373,4 @@ def shell_bvalues(bvals: ArrayLike) -> np.ndarray:
     array([   0., 1000., 1000., 2000., 3000.])
 
     """
-    return np.round(np.asarray(bvals, dtype=float), SHELL_DECIMALS)
+    return np.asarray(np.round(np.asarray(bvals, dtype=float), SHELL_DECIMALS))

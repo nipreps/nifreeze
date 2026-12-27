@@ -278,7 +278,7 @@ class Distortion:
         coordinates = ijk + np.outer(steps, displacement)
         resampled = map_coordinates(volume, coordinates, order=order)
         jacobian = 1.0 + coefficients @ derivatives
-        return (resampled * jacobian).reshape(volume.shape)
+        return np.asarray((resampled * jacobian).reshape(volume.shape))
 
     def _readout(
         self,
@@ -545,7 +545,7 @@ def influence(model: Any) -> np.ndarray:
         The norm of each column of the smoother, :math:`\|\mathbf{S}_{:, j}\|_2`.
 
     """
-    return np.linalg.norm(model.smoother, axis=0)
+    return np.asarray(np.linalg.norm(model.smoother, axis=0))
 
 
 def _monomials(degree: int) -> list[np.ndarray]:
