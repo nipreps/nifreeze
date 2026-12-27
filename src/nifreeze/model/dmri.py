@@ -349,12 +349,12 @@ class BaseDWIModel(BaseModel):
             self._locked_fit = True
             self._warn_single_fit_canary()
 
-        gtab = self._dataset.gradients[idxmask]
+        gradients = self._dataset.gradients[idxmask]
         # Select the voxels of the data mask, which S0 and the predictions also use
         data = _masked_volumes(self._dataset.dataobj, idxmask, self._data_mask)
 
         # Replace the gradient table with a DIPY object
-        gtab = gradient_table_from_bvals_bvecs(gtab[:, -1], gtab[:, :-1])
+        gtab: GradientTable = gradient_table_from_bvals_bvecs(gradients[:, -1], gradients[:, :-1])
 
         model_str = getattr(self, "_model_class", "")
 
@@ -442,7 +442,6 @@ class BaseDWIModel(BaseModel):
                 self._models[0], **(kwargs | {"gtab": gradient, "S0": self._S0})
             )
         else:
-            predicted = [None] * n_models
             S0 = np.array_split(self._S0, n_models)
 
             # Parallelize process with joblib
@@ -455,10 +454,7 @@ class BaseDWIModel(BaseModel):
                     )
                     for i, model in enumerate(self._models)
                 )
-            for subprediction, rindex in results:
-                predicted[rindex] = subprediction
-
-            predicted = np.hstack(predicted)
+            predicted = np.hstack([subprediction for subprediction, _ in results])
 
         out_dtype = np.result_type(predicted.dtype, np.float32)
         retval = np.zeros(self._data_mask.shape, dtype=out_dtype)
@@ -526,7 +522,9 @@ class AverageDWIModel(ExpectationModel):
 
         # Regress out global signal differences
         if self._detrend:
-            shelldata = grand_mean_normalization(shelldata, mask=None)
+            normalized = grand_mean_normalization(shelldata, mask=None)
+            assert normalized is not None
+            shelldata = normalized
 
         # Calculate the average
         if self._stat == "median":
