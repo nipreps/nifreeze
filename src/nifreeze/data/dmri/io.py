@@ -191,7 +191,8 @@ def sidecar_phase_encoding(filename: Path | str) -> str | None:
     sidecar = filename.with_name(f"{stem}.json")
     if not sidecar.is_file():
         return None
-    return json.loads(sidecar.read_text()).get("PhaseEncodingDirection")
+    direction = json.loads(sidecar.read_text()).get("PhaseEncodingDirection")
+    return direction if isinstance(direction, str) else None
 
 
 def to_nifti(

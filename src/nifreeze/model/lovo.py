@@ -299,7 +299,8 @@ def fit_pooled_hyperparameters(
         bounds=kernel.bounds,
         options={"maxiter": maxiter, "gtol": LBFGS_DEFAULT_GTOL * scale},
     )
-    return kernel.clone_with_theta(result.x)
+    fitted_kernel: Kernel = kernel.clone_with_theta(result.x)
+    return fitted_kernel
 
 
 def _hyperparameter_names(kernel: Kernel) -> list[str]:
@@ -393,7 +394,10 @@ def kernel_with_hyperparameters(kernel: Kernel, values: Mapping[str, float]) -> 
         raise ValueError(
             f"Hyperparameters {sorted(values)} do not match the kernel's {sorted(names)}."
         )
-    return kernel.clone_with_theta(np.log([float(values[name]) for name in names]))
+    configured_kernel: Kernel = kernel.clone_with_theta(
+        np.log([float(values[name]) for name in names])
+    )
+    return configured_kernel
 
 
 def masked_signal_matrix(dataset: Any, mask: np.ndarray, dtype: Any = np.float32) -> np.ndarray:

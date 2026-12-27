@@ -171,7 +171,8 @@ def create_diffusion_encoding_gradient_dirs(
     hsph_updated, _ = disperse_charges(hsph_initial, iterations)
 
     # Create a sphere
-    return Sphere(xyz=np.vstack((hsph_updated.vertices, -hsph_updated.vertices)))
+    sphere: Sphere = Sphere(xyz=np.vstack((hsph_updated.vertices, -hsph_updated.vertices)))
+    return sphere
 
 
 def create_single_shell_gradient_table(
@@ -206,7 +207,8 @@ def create_single_shell_gradient_table(
 
     # Add a b0 value to the gradient table
     bvals, bvecs = add_b0(bvals, bvecs)
-    return gradient_table(bvals, bvecs=bvecs)
+    result: GradientTable = gradient_table(bvals, bvecs=bvecs)
+    return result
 
 
 def get_query_vectors(

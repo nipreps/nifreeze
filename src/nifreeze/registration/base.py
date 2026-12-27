@@ -108,7 +108,8 @@ def load_config(
     sections = yaml.safe_load(path.read_text())
     if backend not in sections:
         raise ValueError(f"{path} has no settings for {backend} (it has: {', '.join(sections)}).")
-    return sections[backend]
+    settings: dict[str, Any] = sections[backend]
+    return settings
 
 
 class RegistrationFactory:
@@ -129,7 +130,8 @@ class RegistrationFactory:
         module, _, cls = BACKENDS.get(name.lower(), name).partition(":")
         if not cls:
             raise ValueError(f"Unknown registration backend {name!r} (of {sorted(BACKENDS)}).")
-        return getattr(import_module(module), cls)(**kwargs)
+        registration: Registration = getattr(import_module(module), cls)(**kwargs)
+        return registration
 
 
 class Registration(ABC):

@@ -114,7 +114,7 @@ def compute_fd_from_transform(
     # Generate coordinates of points at radius distance from center
     fd_coords = np.array(list(product(*((radius, -radius),) * 3))) + center_xyz
     # Compute the average displacement from the test transformation
-    return np.mean(np.linalg.norm(test_xfm.map(fd_coords) - fd_coords, axis=-1))
+    return float(np.mean(np.linalg.norm(test_xfm.map(fd_coords) - fd_coords, axis=-1)))
 
 
 def compute_fd_from_motion(motion_parameters: np.ndarray, radius: float = RADIUS) -> np.ndarray:

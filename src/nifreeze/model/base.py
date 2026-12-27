@@ -138,7 +138,8 @@ class ModelFactory:
 
             thismod = import_module("nifreeze.model.dmri")
             Model = getattr(thismod, f"{model.upper()}Model")
-            return Model(kwargs.pop("dataset"), **kwargs)
+            instance: BaseModel = Model(kwargs.pop("dataset"), **kwargs)
+            return instance
 
         raise NotImplementedError(UNSUPPORTED_MODEL_ERROR_MSG.format(model=model))
 

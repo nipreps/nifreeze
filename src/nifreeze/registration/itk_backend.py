@@ -311,12 +311,12 @@ class ITK(Registration):
     @property
     def restricted(self) -> bool:
         """Whether the field is restricted to the phase-encoding direction."""
-        return self.align_config.get("restrict") == "phase-encoding"
+        return bool(self.align_config.get("restrict") == "phase-encoding")
 
     @property
     def fixed_motion(self) -> bool:
         """Whether the head motion stays as the start gives it (``motion: fixed``)."""
-        return self.align_config.get("motion") == "fixed"
+        return bool(self.align_config.get("motion") == "fixed")
 
     def split(
         self, matrix: np.ndarray, affine: np.ndarray

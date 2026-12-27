@@ -194,7 +194,7 @@ def _cmp(lh: Any, rh: Any) -> bool:
     if isinstance(lh, np.ndarray) and isinstance(rh, np.ndarray):
         return np.allclose(lh, rh)
 
-    return lh == rh
+    return bool(lh == rh)
 
 
 def _as_c_contiguous(value: Any) -> Any:
@@ -353,7 +353,7 @@ class BaseDataset(Generic[Unpack[Ts]]):
 
     def __len__(self) -> int:
         """Obtain the number of volumes/frames in the dataset."""
-        return self.dataobj.shape[0]
+        return int(self.dataobj.shape[0])
 
     def _getextra(
         self, idx: int | slice | tuple[int, ...] | npt.NDArray[np.integer[Any] | np.bool_]
