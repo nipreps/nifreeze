@@ -146,7 +146,7 @@ class GeneralizedQSamplingModel(OdfModel):
             :meth:`GeneralizedQSamplingFit.predict`). Defaults to
             :data:`DEFAULT_RIDGE`.
         """
-        OdfModel.__init__(self, gtab)
+        OdfModel.__init__(self, gtab)  # type: ignore[no-untyped-call]
         self.method = method
         self.ridge = ridge
         self.Lambda = sampling_length
@@ -184,7 +184,7 @@ class GeneralizedQSamplingFit(OdfFit):
             ``(n_voxels, n_gradients)`` for a masked volume.
 
         """
-        OdfFit.__init__(self, model, data)
+        OdfFit.__init__(self, model, data)  # type: ignore[no-untyped-call]
 
     def odf(self, sphere: Sphere | None = None) -> np.ndarray:
         r"""Compute the discrete orientation distribution function (ODF/SDF).

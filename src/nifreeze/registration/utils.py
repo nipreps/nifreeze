@@ -71,7 +71,7 @@ def displacements_within_mask(
     # Mask data as boolean (True for voxels inside the mask)
     maskdata = np.asanyarray(mask_img.dataobj) > 0
     # Convert voxel coordinates to world coordinates using affine transform
-    xyz = nb.affines.apply_affine(
+    xyz = nb.affines.apply_affine(  # type: ignore[no-untyped-call]
         mask_img.affine,
         np.argwhere(maskdata),
     )
@@ -110,7 +110,7 @@ def compute_fd_from_transform(
     # Compute the center of the image in voxel space
     center_ijk = 0.5 * (np.array(img.shape[:3]) - 1)
     # Convert to world coordinates
-    center_xyz = nb.affines.apply_affine(affine, center_ijk)
+    center_xyz = nb.affines.apply_affine(affine, center_ijk)  # type: ignore[no-untyped-call]
     # Generate coordinates of points at radius distance from center
     fd_coords = np.array(list(product(*((radius, -radius),) * 3))) + center_xyz
     # Compute the average displacement from the test transformation

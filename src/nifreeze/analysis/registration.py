@@ -135,7 +135,7 @@ def registration_accuracy(
 
     indices = sorted(truth)
     mask = np.asanyarray(reference.brainmask, dtype=bool)
-    mask_img = nb.Nifti1Image(mask.astype("uint8"), reference.affine)
+    mask_img = nb.Nifti1Image(mask.astype("uint8"), reference.affine)  # type: ignore[no-untyped-call]
 
     def predictions(dataset: DWI) -> dict[int, np.ndarray]:
         assert model is not None
@@ -149,7 +149,7 @@ def registration_accuracy(
 
     rows = []
     for kind in fixed:
-        for index, target in targets[kind]().items():
+        for index, target in targets[kind]().items():  # type: ignore[no-untyped-call]
             start = perf_counter()
             estimated = register(
                 np.asarray(target, dtype="float32"),

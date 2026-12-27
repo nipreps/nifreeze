@@ -101,15 +101,15 @@ def plot_estimation_carpet(
     fig.suptitle(suptitle)
 
     divide_by_b0 = False
-    gt_data, segments = nii_to_carpetplot_data(gt_nii, bvals=gtab.bvals, divide_by_b0=divide_by_b0)
+    gt_data, segments = nii_to_carpetplot_data(gt_nii, bvals=gtab.bvals, divide_by_b0=divide_by_b0)  # type: ignore[no-untyped-call]
 
     title = "Ground truth"
-    plot_carpet(gt_data, segments, subplot=gs[0, :], title=title, **kwargs)
+    plot_carpet(gt_data, segments, subplot=gs[0, :], title=title, **kwargs)  # type: ignore[no-untyped-call]
 
-    gp_data, segments = nii_to_carpetplot_data(gp_nii, bvals=gtab.bvals, divide_by_b0=divide_by_b0)
+    gp_data, segments = nii_to_carpetplot_data(gp_nii, bvals=gtab.bvals, divide_by_b0=divide_by_b0)  # type: ignore[no-untyped-call]
 
     title = "Estimated (GP)"
-    plot_carpet(gt_data, segments, subplot=gs[1, :], title=title, **kwargs)
+    plot_carpet(gt_data, segments, subplot=gs[1, :], title=title, **kwargs)  # type: ignore[no-untyped-call]
 
     return fig
 

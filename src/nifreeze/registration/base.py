@@ -289,7 +289,7 @@ def _write_aligned(moving_path: str | Path, matrix: np.ndarray, out_path: str | 
     """
     raw = Path(moving_path).read_bytes()
     # Parse the header from the file itself: a loaded image's header has its scaling reset
-    header = nb.Nifti1Header.from_fileobj(BytesIO(raw))
+    header = nb.Nifti1Header.from_fileobj(BytesIO(raw))  # type: ignore[no-untyped-call]
     aligned = np.linalg.inv(matrix) @ header.get_best_affine()
     header.set_sform(aligned, code=1)
     header.set_qform(aligned, code=1)

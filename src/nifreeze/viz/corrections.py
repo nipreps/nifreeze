@@ -216,7 +216,7 @@ class _View:
         is dropped.
         """
         corners = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]) + self.origin
-        mapped = nb.affines.apply_affine(mapping, self.points(corners))
+        mapped = nb.affines.apply_affine(mapping, self.points(corners))  # type: ignore[no-untyped-call]
         image = mapped @ self.matrix.T + self.offset
         linear = np.stack([image[1] - image[0], image[2] - image[0]], axis=1)
         return np.c_[linear, image[0] - linear @ corners[0]]
@@ -276,7 +276,7 @@ class _Layout:
 
     def canonical(self, data: np.ndarray) -> np.ndarray:
         """A volume in the canonical voxel order."""
-        return nb.orientations.apply_orientation(np.asanyarray(data), self.orientation)
+        return nb.orientations.apply_orientation(np.asanyarray(data), self.orientation)  # type: ignore[no-untyped-call]
 
     def local(self, mapping: np.ndarray) -> np.ndarray:
         """A world RAS+ mapping, in the canonical frame."""
@@ -304,15 +304,15 @@ class _Layout:
 
 
 def _layout(dataset: DWI, cuts: int) -> _Layout:
-    orientation = nb.orientations.io_orientation(dataset.affine)
+    orientation = nb.orientations.io_orientation(dataset.affine)  # type: ignore[no-untyped-call]
     shape = np.array(dataset.shape3d)
-    affine = dataset.affine @ nb.orientations.inv_ornt_aff(orientation, shape)
+    affine = dataset.affine @ nb.orientations.inv_ornt_aff(orientation, shape)  # type: ignore[no-untyped-call]
     shape[orientation[:, 0].astype(int)] = shape.copy()
     zooms = np.sqrt((affine[:3, :3] ** 2).sum(0))
     frame = affine @ np.diag([*(1 / zooms), 1.0])
 
     if dataset.brainmask is not None:
-        brain = nb.orientations.apply_orientation(dataset.brainmask, orientation) > 0
+        brain = nb.orientations.apply_orientation(dataset.brainmask, orientation) > 0  # type: ignore[no-untyped-call]
     else:
         brain = np.ones(shape, dtype=bool)
     found = np.argwhere(brain)
@@ -475,7 +475,7 @@ def _quiver(view: _View, mapping: np.ndarray, mask: np.ndarray, magnify: float) 
     if not len(grid):
         return ""
     points = view.points(grid)
-    moves = nb.affines.apply_affine(mapping, points) - points
+    moves = nb.affines.apply_affine(mapping, points) - points  # type: ignore[no-untyped-call]
     along = magnify * moves @ view.matrix.T
     across = magnify * moves @ view.toward
     for base, vector, size in zip(grid, along, across, strict=True):
@@ -527,7 +527,7 @@ def _frames(dataset: DWI, index: int, field: np.ndarray) -> dict[str, np.ndarray
     (:func:`~nifreeze.data.base.to_nifti`).
     """
     data = np.asanyarray(dataset.dataobj[index])
-    image = nb.Nifti1Image(data, dataset.affine, dataset.datahdr)
+    image = nb.Nifti1Image(data, dataset.affine, dataset.datahdr)  # type: ignore[no-untyped-call]
     dtype = dataset.dataobj.dtype
     frames = {"o": data}
     if dataset.eddy is not None:
@@ -558,7 +558,7 @@ def _volume(
         if dataset.brainmask is None
         else dataset.brainmask.astype("float32")
     )
-    brain_img = nb.Nifti1Image(brain, dataset.affine)
+    brain_img = nb.Nifti1Image(brain, dataset.affine)  # type: ignore[no-untyped-call]
     # The brain as the volume was acquired, and after the field alone
     raw = _resample(np.linalg.inv(mapping), brain_img, 1)
     moved = _resample(np.linalg.inv(head), brain_img, 1) if eddy is not None else raw
@@ -616,7 +616,7 @@ def _volume(
             f"{quivers}{_compass(view, bvec, travel)}</g>"
         )
 
-    mask_img = nb.Nifti1Image(brain.astype("uint8"), dataset.affine)
+    mask_img = nb.Nifti1Image(brain.astype("uint8"), dataset.affine)  # type: ignore[no-untyped-call]
     sizes = [
         np.median(displacements_within_mask(mask_img, nt.linear.Affine(head))),
         np.median(

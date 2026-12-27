@@ -178,7 +178,7 @@ class GaussianProcessModel(ReconstModel):
 
         """
 
-        ReconstModel.__init__(self, None)
+        ReconstModel.__init__(self, None)  # type: ignore[no-untyped-call]
 
         self.sigma_sq = sigma_sq
         self.nvox_prefit = nvox_prefit

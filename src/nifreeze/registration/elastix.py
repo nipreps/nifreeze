@@ -282,7 +282,7 @@ class Elastix(Registration):
             moving_values = _winsorize(moving_values, lower, upper)
         if self.debug_dir is not None:
             for name, values in (("predicted", fixed_values), ("sample", moving_values)):
-                nb.Nifti1Image(values, affine).to_filename(
+                nb.Nifti1Image(values, affine).to_filename(  # type: ignore[no-untyped-call]
                     self.debug_dir / f"{name}_{index:05d}.nii"
                 )
 

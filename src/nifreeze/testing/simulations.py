@@ -112,8 +112,8 @@ def create_single_fiber_evecs(theta: float = 0, phi: float = 0) -> np.ndarray:
     """
     # Polar coordinates (theta, phi) of the principal axis of the tensor
     angles = np.array([theta, phi])
-    sticks = np.array(sphere2cart(1, np.deg2rad(angles[0]), np.deg2rad(angles[1])))
-    evecs = all_tensor_evecs(sticks)
+    sticks = np.array(sphere2cart(1, np.deg2rad(angles[0]), np.deg2rad(angles[1])))  # type: ignore[no-untyped-call]
+    evecs = all_tensor_evecs(sticks)  # type: ignore[no-untyped-call]
     return evecs
 
 
@@ -567,7 +567,7 @@ def serialize_dwi(
     if affine is None:
         affine = np.eye(4)
 
-    dwi_img = nb.Nifti1Image(dwi_data, affine=affine)
+    dwi_img = nb.Nifti1Image(dwi_data, affine=affine)  # type: ignore[no-untyped-call]
     nb.save(dwi_img, dwi_data_fname)
 
 

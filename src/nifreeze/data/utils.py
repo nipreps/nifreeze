@@ -344,7 +344,7 @@ def apply_affines(
     """
     transformed_nii = np.zeros_like(np.asanyarray(nii.dataobj))
 
-    for ii, bvecnii in enumerate(nb.four_to_three(nii)):
+    for ii, bvecnii in enumerate(nb.four_to_three(nii)):  # type: ignore[no-untyped-call]
         xfms = nt.linear.Affine(em_affines[ii])
         transformed_nii[..., ii] = np.asanyarray(
             nt.resampling.apply(~xfms, bvecnii, reference=nii).dataobj

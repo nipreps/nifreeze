@@ -597,7 +597,7 @@ class BaseDataset(Generic[Unpack[Ts]]):
             view.dataobj[index] = volume
             return
 
-        image = nb.Nifti1Image(volume, self.affine, self.datahdr)
+        image = nb.Nifti1Image(volume, self.affine, self.datahdr)  # type: ignore[no-untyped-call]
         resampled = np.asanyarray(
             apply(Affine(matrix), image, reference=image, order=order).dataobj
         )
@@ -723,7 +723,7 @@ def to_nifti(
         # it is fixed (bug should only affect datasets with less than 9 orientations)
         for i, xform in enumerate(xforms):
             frame = dataset[i]
-            datamoving = nb.Nifti1Image(frame[0], dataset.affine, dataset.datahdr)
+            datamoving = nb.Nifti1Image(frame[0], dataset.affine, dataset.datahdr)  # type: ignore[no-untyped-call]
             # resample at index
             resampled[i] = np.asanyarray(
                 apply(xform, datamoving, order=order).dataobj,
@@ -744,14 +744,14 @@ def to_nifti(
             )
 
     if dataset.datahdr is None:
-        hdr = nb.Nifti1Header()
-        hdr.set_xyzt_units("mm")
-        hdr.set_data_dtype(dataset.dataobj.dtype)
+        hdr = nb.Nifti1Header()  # type: ignore[no-untyped-call]
+        hdr.set_xyzt_units("mm")  # type: ignore[no-untyped-call]
+        hdr.set_data_dtype(dataset.dataobj.dtype)  # type: ignore[no-untyped-call]
     else:
-        hdr = dataset.datahdr.copy()
+        hdr = dataset.datahdr.copy()  # type: ignore[no-untyped-call]
 
     # NIfTI stores volumes on the last axis
-    nii = nb.Nifti1Image(np.moveaxis(resampled, 0, -1), dataset.affine, hdr)
+    nii = nb.Nifti1Image(np.moveaxis(resampled, 0, -1), dataset.affine, hdr)  # type: ignore[no-untyped-call]
     if filename is not None:
         nii.to_filename(filename)
 
