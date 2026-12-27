@@ -381,7 +381,7 @@ class BaseDWIModel(BaseModel):
         }
         model = getattr(import_module(module_name), class_name)(gtab, **model_kwargs)
 
-        pargs = {} if n_jobs == 1 else {"engine": "joblib", "n_jobs": n_jobs}
+        pargs: dict[str, Any] = {} if n_jobs == 1 else {"engine": "joblib", "n_jobs": n_jobs}
         try:
             _modelfit, _ = _exec_fit(model, data, **pargs)
             self._models = [_modelfit]
@@ -438,9 +438,8 @@ class BaseDWIModel(BaseModel):
         )
 
         if n_models == 1:
-            predicted, _ = _exec_predict(
-                self._models[0], **(kwargs | {"gtab": gradient, "S0": self._S0})
-            )
+            predict_kwargs: dict[str, Any] = kwargs | {"gtab": gradient, "S0": self._S0}
+            predicted, _ = _exec_predict(self._models[0], **predict_kwargs)
         else:
             S0 = np.array_split(self._S0, n_models)
 
