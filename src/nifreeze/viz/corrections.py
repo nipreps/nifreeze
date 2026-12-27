@@ -276,7 +276,9 @@ class _Layout:
 
     def canonical(self, data: np.ndarray) -> np.ndarray:
         """A volume in the canonical voxel order."""
-        return nb.orientations.apply_orientation(np.asanyarray(data), self.orientation)  # type: ignore[no-untyped-call]
+        return np.asarray(
+            nb.orientations.apply_orientation(np.asanyarray(data), self.orientation)  # type: ignore[no-untyped-call]
+        )
 
     def local(self, mapping: np.ndarray) -> np.ndarray:
         """A world RAS+ mapping, in the canonical frame."""
