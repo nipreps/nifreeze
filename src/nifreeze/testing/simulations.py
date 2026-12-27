@@ -391,7 +391,7 @@ def simulate_one_fiber_multivoxel(
     if evals is None:
         _evals = create_random_diffusivity_eigenvalues(n_voxels, rng)
     else:
-        evals_array = group_values(evals, 3)
+        evals_array = group_values(np.asarray(evals), 3)
         # Broadcast a single eigenvalue triplet to all voxels
         if evals_array.shape[0] == 1 and n_voxels != 1:
             evals_array = np.repeat(evals_array, n_voxels, axis=0)
