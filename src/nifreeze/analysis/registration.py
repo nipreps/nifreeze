@@ -147,7 +147,7 @@ def registration_accuracy(
         "moved": lambda: predictions(moved),
     }
 
-    rows = []
+    rows: list[dict[str, int | float | str]] = []
     for kind in fixed:
         for index, target in targets[kind]().items():  # type: ignore[no-untyped-call]
             start = perf_counter()
