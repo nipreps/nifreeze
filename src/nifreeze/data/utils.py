@@ -7,7 +7,7 @@ import weakref
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import mkdtemp
-from typing import TYPE_CHECKING, Any, Iterator, Literal, Sequence
+from typing import TYPE_CHECKING, Any, Iterator, Literal, Sequence, Unpack
 from uuid import uuid4
 
 import attrs
@@ -251,7 +251,7 @@ def stream_select_volumes(
 
 def save_nfhdf5_fields(
     root: h5py.Group,
-    dataset: BaseDataset,
+    dataset: BaseDataset[Unpack[tuple[Any, ...]]],
     compression: str | None = None,
     compression_opts: int | Sequence[int | str] | None = None,
 ) -> None:
@@ -277,7 +277,9 @@ def save_nfhdf5_fields(
             )
 
 
-def load_nfhdf5_fields(filename: Path | str, lazy_keys: tuple[str, ...] = ("dataobj",)) -> dict:
+def load_nfhdf5_fields(
+    filename: Path | str, lazy_keys: tuple[str, ...] = ("dataobj",)
+) -> dict[str, Any]:
     """Read the ``/0`` group of an nfHDF5 file into a field dict.
 
     ``dataobj`` (named in ``lazy_keys``) is returned as a lazy, per-volume-local

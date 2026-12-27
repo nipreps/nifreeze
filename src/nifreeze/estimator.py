@@ -39,7 +39,7 @@ from nifreeze.registration.base import AFFINE, Registration, RegistrationFactory
 from nifreeze.registration.gem import GEM
 from nifreeze.utils import iterators
 
-DatasetT = TypeVar("DatasetT", bound=BaseDataset)
+DatasetT = TypeVar("DatasetT", bound=BaseDataset[Any])
 
 DEFAULT_CHUNK_SIZE: int = int(1e6)
 ALIGN_CONFIGS = {"motion": None, "eddy": AFFINE}
@@ -164,7 +164,7 @@ class Estimator:
         model: BaseModel | str,
         strategy: str = "random",
         prev: Estimator | Filter | None = None,
-        model_kwargs: dict | None = None,
+        model_kwargs: dict[str, Any] | None = None,
         single_fit: bool = False,
         start_index: int = 0,
         stop_index: int | None = None,
@@ -392,7 +392,7 @@ class Estimator:
 
         return self
 
-    def _gem(self, kwargs: dict) -> GEM:
+    def _gem(self, kwargs: dict[str, Any]) -> GEM:
         """
         The GEM given, or one built for this run (``backend="gem"``).
 
@@ -406,11 +406,11 @@ class Estimator:
 
     def _fit_field(
         self,
-        dataset: BaseDataset,
+        dataset: BaseDataset[Any],
         model: BaseModel,
         index_iter: Iterator[int],
-        fit_pred_kwargs: dict,
-        view: BaseDataset | None,
+        fit_pred_kwargs: dict[str, Any],
+        view: BaseDataset[Any] | None,
         num_threads: int | None,
         fit: GEM,
     ) -> Self:
@@ -468,7 +468,7 @@ class Estimator:
         return self
 
     def _store(
-        self, dataset: BaseDataset, registration: Registration, index: int, matrix: np.ndarray
+        self, dataset: BaseDataset[Any], registration: Registration, index: int, matrix: np.ndarray
     ) -> None:
         """
         Store a volume's estimate in this estimator's field of the dataset.

@@ -70,7 +70,9 @@ def default_backend() -> str:
     return "elastix"
 
 
-def load_config(align_config: Mapping | str | PathLike | None, backend: str) -> dict:
+def load_config(
+    align_config: Mapping[str, Any] | str | PathLike[str] | None, backend: str
+) -> dict[str, Any]:
     """
     Read one backend's settings.
 
@@ -162,7 +164,7 @@ class Registration(ABC):
 
     def __init__(
         self,
-        align_config: Mapping | str | PathLike | None = None,
+        align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
         *,
         seed: int | None = None,
         num_threads: int | None = None,

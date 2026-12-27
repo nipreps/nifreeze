@@ -30,6 +30,7 @@ from typing import Any
 import attrs
 import h5py
 import numpy as np
+import numpy.typing as npt
 from typing_extensions import Self
 
 from nifreeze.data.base import NFHDF5_VERSION, BaseDataset, _cmp, _data_repr, _has_ndim
@@ -66,7 +67,7 @@ SCALAR_ATTRIBUTE_ERROR_MSG = (
 """PET initialization scalar attribute object error message."""
 
 
-def format_scalar_like(value: Any, attr: attrs.Attribute) -> float:
+def format_scalar_like(value: Any, attr: attrs.Attribute[float]) -> float:
     """Convert ``value`` to a scalar.
 
     Accepts:
@@ -135,7 +136,7 @@ def format_scalar_like(value: Any, attr: attrs.Attribute) -> float:
     raise TypeError(f"Cannot convert {type(value)!r} to float")
 
 
-def format_array_like(value: Any, attr: attrs.Attribute) -> np.ndarray:
+def format_array_like(value: Any, attr: attrs.Attribute[np.ndarray]) -> np.ndarray:
     """Convert ``value`` to a :obj:`~numpy.ndarray`.
 
     This function is intended for use as an attrs-style formatter.
@@ -172,7 +173,7 @@ def format_array_like(value: Any, attr: attrs.Attribute) -> np.ndarray:
     return formatted
 
 
-def validate_1d_array(inst: PET, attr: attrs.Attribute, value: Any) -> None:
+def validate_1d_array(inst: PET, attr: attrs.Attribute[np.ndarray], value: Any) -> None:
     """Strict validator to ensure an attribute is a 1D NumPy array.
 
     Enforces that ``value`` has exactly one dimension (``value.ndim == 1``).
@@ -252,12 +253,14 @@ class PET(BaseDataset[np.ndarray]):
                 )
             )
 
-    def _getextra(self, idx: int | slice | tuple | np.ndarray) -> tuple[np.ndarray]:
+    def _getextra(
+        self, idx: int | slice | tuple[int, ...] | npt.NDArray[np.integer[Any] | np.bool_]
+    ) -> tuple[np.ndarray]:
         return (self.midframe[idx],)
 
     # For the sake of the docstring
     def __getitem__(
-        self, idx: int | slice | tuple | np.ndarray
+        self, idx: int | slice | tuple[int, ...] | npt.NDArray[np.integer[Any] | np.bool_]
     ) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
         """
         Returns volume(s) and corresponding affine(s) and timing(s) through fancy indexing.

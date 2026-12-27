@@ -119,7 +119,9 @@ OUTSIDE_FAMILY_WARN_MSG = (
 """An initial mapping outside the 9-parameter family warning message."""
 
 
-def get_settings(align_config: Mapping[str, Any] | str | PathLike | None = None) -> dict:
+def get_settings(
+    align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
+) -> dict[str, Any]:
     """
     Read and validate ITK settings.
 
@@ -297,7 +299,7 @@ class ITK(Registration):
 
     def __init__(
         self,
-        align_config: Mapping[str, Any] | str | PathLike | None = None,
+        align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
         *,
         seed: int | None = 12345,
         **kwargs: Any,

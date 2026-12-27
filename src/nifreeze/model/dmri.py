@@ -78,7 +78,7 @@ def _exec_predict(
 
 
 def _compute_data_mask(
-    shape: tuple,
+    shape: tuple[int, ...],
     brainmask: np.ndarray | None = None,
     bzero: np.ndarray | None = None,
     ignore_bzero: bool = False,

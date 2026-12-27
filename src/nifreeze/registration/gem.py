@@ -809,7 +809,7 @@ class GEM:
 
     def __init__(
         self,
-        align_config: Mapping[str, Any] | str | PathLike | None = None,
+        align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
         *,
         phase_encoding: str | None = None,
         exponent: float | None = None,

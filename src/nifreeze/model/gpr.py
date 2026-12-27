@@ -74,7 +74,7 @@ LBFGS_CONFIGURABLE_OPTIONS = {"disp", "maxiter", "ftol", "gtol"}
 """The set of extended options that can be set on the default BFGS."""
 LBFGS_DEFAULT_GTOL: float = 1e-5
 """SciPy's default L-BFGS-B projected-gradient tolerance."""
-CONFIGURABLE_OPTIONS: Mapping[str, set] = {
+CONFIGURABLE_OPTIONS: Mapping[str, set[str]] = {
     "Nelder-Mead": {"disp", "maxiter", "adaptive", "fatol"},
     "CG": {"disp", "maxiter", "gtol"},
 }
@@ -185,7 +185,7 @@ class DiffusionGPR(GaussianProcessRegressor):
 
     """
 
-    optimizer: str | Callable | None = None
+    optimizer: str | Callable[..., Any] | None = None
 
     _parameter_constraints = {
         "kernel": [None, Kernel],
@@ -203,7 +203,7 @@ class DiffusionGPR(GaussianProcessRegressor):
         kernel: Kernel | None = None,
         *,
         alpha: float = 0.5,
-        optimizer: str | Callable | None = "fmin_l_bfgs_b",
+        optimizer: str | Callable[..., Any] | None = "fmin_l_bfgs_b",
         n_restarts_optimizer: int = 0,
         copy_X_train: bool = True,
         normalize_y: bool = True,
@@ -240,7 +240,7 @@ class DiffusionGPR(GaussianProcessRegressor):
 
     def _constrained_optimization(
         self,
-        obj_func: Callable,
+        obj_func: Callable[..., Any],
         initial_theta: np.ndarray,
         bounds: Sequence[tuple[float, float]] | Bounds,
     ) -> tuple[npt.NDArray[np.float64], float]:
@@ -603,13 +603,13 @@ class MultiShellKernel(KernelOperator):
 
     k2 = property(_get_k2, _set_k2)
 
-    def get_params(self, deep: bool = True) -> dict:
+    def get_params(self, deep: bool = True) -> dict[str, Any]:
         # ``clone()`` calls ``get_params(deep=False)`` and re-invokes ``__init__``,
         # so the shallow keys must match the constructor signature (not the
         # inherited ``k1``/``k2``). With ``deep=True`` we also surface the
         # sub-kernels' parameters, keeping ``get_params``/``set_params`` and
         # ``hyperparameters`` consistent under the constructor's names.
-        params: dict = {
+        params: dict[str, Any] = {
             "orientation_kernel": self.orientation_kernel,
             "radial_kernel": self.radial_kernel,
             "orientation_dims": self.orientation_dims,

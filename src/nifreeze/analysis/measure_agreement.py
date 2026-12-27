@@ -199,7 +199,7 @@ def get_reliability_mask(diff: np.ndarray, loa_lower: float, loa_upper: float) -
 
 def identify_bland_altman_salient_data(
     data1: np.ndarray, data2: np.ndarray, ci: float, top_n: int, percentile: float = 0.75
-) -> dict:
+) -> dict[str, np.ndarray]:
     """Identify the Bland-Altman (BA) plot salient data.
 
     Given the Bland-Altman data arrays, identifies the left- and right-most

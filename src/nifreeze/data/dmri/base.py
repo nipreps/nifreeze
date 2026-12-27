@@ -131,7 +131,7 @@ def select_b0(
 
 def validate_gradients(
     inst: DWI,
-    attr: attrs.Attribute,
+    attr: attrs.Attribute[np.ndarray],
     value: npt.NDArray[np.floating],
 ) -> None:
     """Strict validator for use in attribute validation (e.g. attrs / validators).
@@ -256,7 +256,9 @@ class DWI(BaseDataset[np.ndarray]):
                 f"orientations; found {self.dataobj.shape[0]}."
             )
 
-    def _getextra(self, idx: int | slice | tuple | np.ndarray) -> tuple[np.ndarray]:
+    def _getextra(
+        self, idx: int | slice | tuple[int, ...] | npt.NDArray[np.integer[Any] | np.bool_]
+    ) -> tuple[np.ndarray]:
         return (self.gradients[idx, ...],)
 
     def realign_into(self, view: Self, index: int, order: int = 3) -> None:
@@ -287,7 +289,7 @@ class DWI(BaseDataset[np.ndarray]):
 
     # For the sake of the docstring
     def __getitem__(
-        self, idx: int | slice | tuple | np.ndarray
+        self, idx: int | slice | tuple[int, ...] | npt.NDArray[np.integer[Any] | np.bool_]
     ) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
         """
         Returns volume(s) and corresponding affine(s) and gradient(s) through fancy indexing.
@@ -356,7 +358,7 @@ class DWI(BaseDataset[np.ndarray]):
         num_bins: int = DEFAULT_NUM_BINS,
         multishell_nonempty_bin_count_thr: int = DEFAULT_MULTISHELL_BIN_COUNT_THR,
         bval_cap: int = DEFAULT_HIGHB_THRESHOLD,
-    ) -> list:
+    ) -> list[tuple[np.floating[Any], np.ndarray]]:
         """Get the shell data according to the b-value groups.
 
         Bin the shell data according to the b-value groups found by

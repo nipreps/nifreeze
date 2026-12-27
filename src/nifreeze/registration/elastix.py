@@ -73,7 +73,9 @@ NO_STAGES_ERROR_MSG = "Elastix settings need at least one stage"
 """Settings without stages error message."""
 
 
-def get_settings(align_config: Mapping[str, Any] | str | PathLike | None = None) -> dict:
+def get_settings(
+    align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
+) -> dict[str, Any]:
     """
     Read elastix settings.
 
@@ -181,7 +183,7 @@ def _per_level(value: float | Sequence[float], levels: int) -> list[float]:
 
 
 def _parameter_maps(
-    settings: dict, mask: np.ndarray, spacing: np.ndarray, seed: int | None
+    settings: dict[str, Any], mask: np.ndarray, spacing: np.ndarray, seed: int | None
 ) -> list[dict[str, list[str]]]:
     """
     The stages' parameter maps, with the values that depend on the data.
@@ -246,7 +248,7 @@ class Elastix(Registration):
 
     def __init__(
         self,
-        align_config: Mapping[str, Any] | str | PathLike | None = None,
+        align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
         *,
         seed: int | None = 12345,
         **kwargs: Any,

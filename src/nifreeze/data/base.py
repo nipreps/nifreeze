@@ -35,6 +35,7 @@ import attrs
 import h5py
 import nibabel as nb
 import numpy as np
+import numpy.typing as npt
 from nitransforms.linear import Affine, LinearTransformsMapping
 from nitransforms.manip import TransformChain
 from nitransforms.resampling import apply
@@ -208,7 +209,7 @@ def _as_c_contiguous(value: Any) -> Any:
     return value
 
 
-def validate_dataobj(inst: BaseDataset, attr: attrs.Attribute, value: Any) -> None:
+def validate_dataobj(inst: BaseDataset[Any], attr: attrs.Attribute[Any], value: Any) -> None:
     """Strict validator for data objects.
 
     Enforces that ``value`` is present and is a NumPy array with exactly 4
@@ -242,7 +243,7 @@ def validate_dataobj(inst: BaseDataset, attr: attrs.Attribute, value: Any) -> No
         raise ValueError(DATAOBJ_NDIM_ERROR_MSG)
 
 
-def validate_affine(inst: BaseDataset, attr: attrs.Attribute, value: Any) -> None:
+def validate_affine(inst: BaseDataset[Any], attr: attrs.Attribute[np.ndarray], value: Any) -> None:
     """Strict validator for affine matrices.
 
     Enforces that ``value`` is present and is a 4x4 NumPy array.
@@ -354,7 +355,9 @@ class BaseDataset(Generic[Unpack[Ts]]):
         """Obtain the number of volumes/frames in the dataset."""
         return self.dataobj.shape[0]
 
-    def _getextra(self, idx: int | slice | tuple | np.ndarray) -> tuple[Unpack[Ts]]:
+    def _getextra(
+        self, idx: int | slice | tuple[int, ...] | npt.NDArray[np.integer[Any] | np.bool_]
+    ) -> tuple[Unpack[Ts]]:
         """
         Extract extra fields for a given index of the corresponding data object.
 
@@ -373,7 +376,7 @@ class BaseDataset(Generic[Unpack[Ts]]):
         return ()  # type: ignore[return-value]
 
     def __getitem__(
-        self, idx: int | slice | tuple | np.ndarray
+        self, idx: int | slice | tuple[int, ...] | npt.NDArray[np.integer[Any] | np.bool_]
     ) -> tuple[np.ndarray, np.ndarray | None, Unpack[Ts]]:
         """
         Returns volume(s) and corresponding affine(s) through fancy indexing.
@@ -672,7 +675,7 @@ class BaseDataset(Generic[Unpack[Ts]]):
 
 
 def to_nifti(
-    dataset: BaseDataset,
+    dataset: BaseDataset[Unpack[tuple[Any, ...]]],
     filename: Path | str | None = None,
     write_estimates: bool = False,
     order: int = 3,
@@ -755,7 +758,9 @@ def to_nifti(
     return nii
 
 
-def _write_estimates(dataset: BaseDataset, path: Path, reference: ImageGrid) -> None:
+def _write_estimates(
+    dataset: BaseDataset[Unpack[tuple[Any, ...]]], path: Path, reference: ImageGrid
+) -> None:
     """
     Write the estimates of every volume into one X5 file.
 

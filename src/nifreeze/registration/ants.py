@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from collections import namedtuple
 from collections.abc import Mapping
+from os import PathLike
 from pathlib import Path
 from shutil import rmtree
 from tempfile import mkdtemp
@@ -227,10 +228,10 @@ def generate_command(
     fixedmask_path: str | Path | list[str] | None = None,
     movingmask_path: str | Path | list[str] | None = None,
     init_affine: str | Path | None = None,
-    align_config: Mapping | str | Path | None = None,
+    align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
     terminal_output: str | None = None,
     num_threads: int | None = None,
-    environ: dict | None = None,
+    environ: dict[str, str] | None = None,
     output_transform_prefix: str | None = None,
 ) -> Registration:
     """
@@ -452,7 +453,7 @@ class Ants(base.Registration):
 
     def __init__(
         self,
-        align_config: Mapping | str | Path | None = None,
+        align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
         *,
         workdir: str | Path | None = None,
         **kwargs: Any,

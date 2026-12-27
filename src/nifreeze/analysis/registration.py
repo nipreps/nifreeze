@@ -93,7 +93,7 @@ def registration_accuracy(
     model: str | Callable[..., Any] | None = None,
     fixed: Iterable[str] = FIXED,
     **model_kwargs: Any,
-) -> list[dict]:
+) -> list[dict[str, int | float | str]]:
     """
     Register each moved volume to each fixed image and measure the error.
 

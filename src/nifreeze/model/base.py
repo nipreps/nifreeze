@@ -170,7 +170,7 @@ class BaseModel(ABC):
         ),
     }
 
-    def __init__(self, dataset: BaseDataset, **kwargs: Any) -> None:
+    def __init__(self, dataset: BaseDataset[Any], **kwargs: Any) -> None:
         self._locked_fit = None
         self._dataset = dataset
         # Warn if mask not present
@@ -218,7 +218,7 @@ class BaseModel(ABC):
         """
         return None
 
-    def set_dataset(self, dataset: BaseDataset) -> None:
+    def set_dataset(self, dataset: BaseDataset[Any]) -> None:
         """
         Read another version of the same volumes, such as the realigned view.
 
@@ -246,7 +246,7 @@ class TrivialModel(BaseModel):
     """A trivial model that returns a given map always."""
 
     def __init__(
-        self, dataset: BaseDataset, predicted: np.ndarray | None = None, **kwargs: Any
+        self, dataset: BaseDataset[Any], predicted: np.ndarray | None = None, **kwargs: Any
     ) -> None:
         super().__init__(dataset, **kwargs)
         self._locked_fit = (
@@ -271,7 +271,7 @@ class ExpectationModel(BaseModel):
 
     __slots__ = ("_stat",)
 
-    def __init__(self, dataset: BaseDataset, stat: str = "median", **kwargs: Any) -> None:
+    def __init__(self, dataset: BaseDataset[Any], stat: str = "median", **kwargs: Any) -> None:
         super().__init__(dataset, **kwargs)
         self._stat = stat
 

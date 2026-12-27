@@ -34,7 +34,7 @@ def load(
     filename: Path | str,
     brainmask_file: Path | str | None = None,
     **kwargs: Any,
-) -> BaseDataset | DWI | PET:
+) -> BaseDataset[Any] | DWI | PET:
     """
     Load 4D data from a filename or an HDF5 file.
 
@@ -84,7 +84,7 @@ def load(
         return pet_from_nii(filename, brainmask_file=brainmask_file, **kwargs)
 
     img = load_api(filename, SpatialImage)
-    retval: BaseDataset = BaseDataset(
+    retval: BaseDataset[Any] = BaseDataset(
         dataobj=to_time_first(np.asanyarray(img.dataobj)), affine=img.affine
     )
 
