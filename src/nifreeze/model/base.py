@@ -292,7 +292,7 @@ class ExpectationModel(BaseModel):
         """
 
         if self._locked_fit is not None:
-            return self._locked_fit
+            return np.asarray(self._locked_fit)
 
         # Select the summary statistic
         avg_func = getattr(np, kwargs.pop("stat", self._stat))
