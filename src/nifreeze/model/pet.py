@@ -141,7 +141,7 @@ class BasePETModel(BaseModel, ABC):
         min_timepoints: int = MIN_N_TIMEPOINTS,
         **kwargs,
     ):
-        """Initialization.
+        """
 
         Parameters
         ----------
