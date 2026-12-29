@@ -213,7 +213,7 @@ def test_proximity_estimator_trivial_model(datadir, tmp_path, p_error=20.0):
         Path to the test data directory.
     tmp_path : pathlib.Path
         Path to a temporary directory for test outputs.
-    p_error : float, optional
+    p_error : :obj:`float`, optional
         Acceptable percentage error in the estimated transforms, by default 20.0.
 
     """
