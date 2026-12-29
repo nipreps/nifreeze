@@ -517,11 +517,10 @@ class AverageDWIModel(ExpectationModel):
         if self._detrend:
             shelldata = grand_mean_normalization(shelldata, mask=None)
 
-        # Select the summary statistic
-        avg_func = np.median if self._stat == "median" else np.mean
-
         # Calculate the average
-        return avg_func(shelldata, axis=0)
+        if self._stat == "median":
+            return np.median(shelldata, axis=0)
+        return np.mean(shelldata, axis=0)
 
 
 class DTIModel(BaseDWIModel):
