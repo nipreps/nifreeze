@@ -132,11 +132,15 @@ def simulate_pet_motion(
         seed = 42 + subj_idx
         rng = np.random.default_rng(seed)
 
-        translations = [(0, 0, 0)]
-        rotations = [(0, 0, 0)]
+        translations: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)]
+        rotations: list[tuple[float, float, float]] = [(0.0, 0.0, 0.0)]
         for _ in range(1, n_frames):
-            translations.append(tuple(rng.uniform(trans_low, trans_high, size=3)))
-            rotations.append(tuple(rng.uniform(rot_low, rot_high, size=3)))
+            translation = rng.uniform(trans_low, trans_high, size=3)
+            rotation = rng.uniform(rot_low, rot_high, size=3)
+            translations.append(
+                (float(translation[0]), float(translation[1]), float(translation[2]))
+            )
+            rotations.append((float(rotation[0]), float(rotation[1]), float(rotation[2])))
 
         motion_data = np.zeros_like(data)
         affines = []
