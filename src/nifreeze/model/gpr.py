@@ -25,7 +25,7 @@
 from __future__ import annotations
 
 from numbers import Integral, Real
-from typing import Any, Callable, Literal, Mapping, Sequence, cast
+from typing import TYPE_CHECKING, Any, Callable, Literal, Mapping, Sequence, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -40,6 +40,10 @@ from sklearn.gaussian_process.kernels import (
 )
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.utils._param_validation import Interval, StrOptions
+
+# The import is only available to static type checkers, not at runtime
+if TYPE_CHECKING:  # pragma: no cover
+    from scipy.optimize._minimize import _MinimizeOptions  # pragma: no cover
 
 __all__ = [
     "DiffusionGPR",
@@ -239,7 +243,7 @@ class DiffusionGPR(GaussianProcessRegressor):
         obj_func: Callable,
         initial_theta: np.ndarray,
         bounds: Sequence[tuple[float, float]] | Bounds,
-    ) -> tuple[float, float]:
+    ) -> tuple[npt.NDArray[np.float64], float]:
         options: dict[str, Any] = {}
         if self.optimizer == "fmin_l_bfgs_b":
             from sklearn.utils.optimize import _check_optimize_result  # type: ignore[attr-defined]
@@ -280,16 +284,30 @@ class DiffusionGPR(GaussianProcessRegressor):
                 if (value := getattr(self, name, None)) is not None:
                     options[name] = value
 
-            opt_res = optimize.minimize(
-                obj_func,
-                initial_theta,
-                method=self.optimizer,
-                bounds=bounds,
-                jac=self.eval_gradient,
-                options=options,
-                args=(self.eval_gradient,),
-                tol=self.tol,
-            )  # type: ignore[call-overload]
+            method = cast(Literal["Nelder-Mead", "CG"], self.optimizer)
+            typed_options = cast("_MinimizeOptions", options)
+            if self.eval_gradient:
+                opt_res = optimize.minimize(
+                    obj_func,
+                    initial_theta,
+                    method=method,
+                    bounds=bounds,
+                    jac=self.eval_gradient,
+                    options=typed_options,
+                    args=(self.eval_gradient,),
+                    tol=self.tol,
+                )
+            else:
+                opt_res = optimize.minimize(
+                    obj_func,
+                    initial_theta,
+                    method=method,
+                    bounds=bounds,
+                    jac=False,
+                    options=typed_options,
+                    args=(self.eval_gradient,),
+                    tol=self.tol,
+                )
             return opt_res.x, opt_res.fun
 
         if callable(self.optimizer):

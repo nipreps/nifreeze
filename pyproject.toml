@@ -287,6 +287,7 @@ omit = [
 exclude_lines = [
   "raise NotImplementedError",
   "warnings\\.warn",
+  "pragma: no cover",  # pragma is just a convention here
 ]
 
 [tool.codespell]
