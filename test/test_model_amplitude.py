@@ -57,13 +57,7 @@ def reference(phantoms):
     "model",
     [
         "avgdwi",
-        pytest.param(
-            "dti",
-            marks=pytest.mark.xfail(
-                reason="DTI predicts with the measured b=0 but fits without it (#599)",
-                strict=True,
-            ),
-        ),
+        "dti",
         pytest.param(
             "dki",
             marks=pytest.mark.xfail(

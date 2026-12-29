@@ -250,6 +250,24 @@ def setup_single_shell_fit_predict_data(single_shell_test_data, ignore_bzero, us
     return dataset, data_mask, S0, gtab
 
 
+def fit_dipy_single_shell_dti(dataset, data_mask, S0, gtab, index):
+    """Fit DIPY's DTI as NiFreeze does on a single shell: with the b=0, estimating S0."""
+    # DIPY takes volumes last
+    data = np.moveaxis(dataset.dataobj, 0, -1)
+
+    idxmask = np.ones(data.shape[-1], dtype=bool)
+    if index is not None:
+        idxmask[index] = False
+
+    dwi_gtab = gtab[~gtab.b0s_mask][idxmask]
+    fit_gtab = gradient_table_from_bvals_bvecs(
+        np.append(dwi_gtab.bvals, 0), np.vstack((dwi_gtab.bvecs, np.zeros(3)))
+    )
+    fit_data = np.concatenate((data[..., idxmask], S0[..., np.newaxis]), axis=-1)
+
+    return dti.TensorModel(fit_gtab, return_S0_hat=True).fit(data=fit_data, mask=data_mask)
+
+
 @pytest.fixture
 def multi_shell_test_data(request):
     """Create multi-shell data for model fitting/prediction."""
@@ -719,15 +737,8 @@ def test_dti_model_fit(single_shell_test_data, index, ignore_bzero, use_mask):
 
     dtimodel_nf._fit(index)
 
-    # Fit using the DIPY DTI model directly (DIPY takes volumes last)
-    data = np.moveaxis(dataset.dataobj, 0, -1)
-
-    idxmask = np.ones(data.shape[-1], dtype=bool)
-    if index is not None:
-        idxmask[index] = False
-
-    dtimodel_dp = dti.TensorModel(gtab[~gtab.b0s_mask][idxmask])
-    dtifit_dp = dtimodel_dp.fit(data=data[..., idxmask], mask=data_mask)
+    # Fit using the DIPY DTI model directly
+    dtifit_dp = fit_dipy_single_shell_dti(dataset, data_mask, S0, gtab, index)
 
     assert _compare_instance_attributes(dtimodel_nf._models[0], dtifit_dp)
 
@@ -805,29 +816,68 @@ def test_dti_model_predict(single_shell_test_data, index, ignore_bzero, use_mask
 
     predicted_nf = dtimodel_nf.fit_predict(index)
 
-    # Fit & predict using the DIPY DTI model directly (DIPY takes volumes last)
-    data = np.moveaxis(dataset.dataobj, 0, -1)
-
-    idxmask = np.ones(data.shape[-1], dtype=bool)
-    if index is not None:
-        idxmask[index] = False
-
-    dtimodel_dp = dti.TensorModel(gtab[~gtab.b0s_mask][idxmask])
-    dtifit_dp = dtimodel_dp.fit(data=data[..., idxmask], mask=data_mask)
+    # Fit & predict using the DIPY DTI model directly
+    dtifit_dp = fit_dipy_single_shell_dti(dataset, data_mask, S0, gtab, index)
 
     if index is not None:
-        predicted_dp = dtifit_dp.predict(gtab[~gtab.b0s_mask][index], S0=S0)
-        # Mask the DIPY prediction
-        # ToDo
-        # Masking the _S0 has the same effect, but leaving this here so that it
-        # is removed once https://github.com/dipy/dipy/pull/3691 gets into a
-        # DIPY release
-        brainmask_dataobj = dataset.brainmask
-        if brainmask_dataobj is not None:
-            predicted_dp = predicted_dp * brainmask_dataobj[..., np.newaxis]
+        # Predicts with the fit's S0
+        predicted_dp = dtifit_dp.predict(gtab[~gtab.b0s_mask][index])
+        # DIPY floors the prediction outside the data mask to a small signal
+        predicted_dp = predicted_dp * data_mask[..., np.newaxis]
 
         assert predicted_nf is not None
         assert np.allclose(predicted_nf, predicted_dp[..., 0])
+
+
+@pytest.mark.parametrize("n_jobs", (1, 2))
+@ignore_dipy_divide_warning
+def test_dti_predicts_with_fitted_S0(n_jobs):
+    """A held-out volume keeps its amplitude when the decay is not monoexponential (#599)."""
+    shells = [_sim.create_single_shell_gradient_table(15, b) for b in (1000, 2000, 3000)]
+    bvals = np.concatenate([g[~g.b0s_mask].bvals for g in shells])
+    bvecs = np.vstack([g[~g.b0s_mask].bvecs for g in shells])
+    S0 = np.linspace(500, 1500, 8)
+    # Two compartments, so the DW intercept falls well below the measured b=0
+    decay = 0.7 * np.exp(-bvals * 2.0e-3) + 0.3 * np.exp(-bvals * 0.2e-3)
+    signal = S0[:, np.newaxis] * decay
+    dataset = DWI(
+        dataobj=np.moveaxis(signal.reshape(2, 2, 2, -1), -1, 0),
+        affine=np.eye(4),
+        brainmask=np.ones((2, 2, 2), dtype=bool),
+        gradients=format_gradients(np.column_stack((bvecs, bvals))),
+        bzero=S0.reshape(2, 2, 2),
+    )
+    dtimodel = model.DTIModel(dataset)
+
+    # One volume of each shell
+    for index in (0, len(bvals) // 2, len(bvals) - 1):
+        predicted = dtimodel.fit_predict(index, n_jobs=n_jobs)
+        assert predicted is not None
+        assert np.allclose(predicted.ravel(), signal[:, index], rtol=0.15)
+
+
+@pytest.mark.parametrize("has_bzero", (True, False))
+@ignore_dipy_divide_warning
+def test_dti_single_shell_predict(has_bzero):
+    """A single shell cannot give S0, so the b=0, or its stand-in, joins the fit."""
+    gtab = _sim.create_single_shell_gradient_table(15, 1000)
+    gtab = gtab[~gtab.b0s_mask]
+    signal = _sim.simulate_one_fiber_multivoxel(
+        gtab, 1000, None, 8, np.random.default_rng(1234), evals=(0.0012, 0.0008, 0.0006)
+    )
+    dataset = DWI(
+        dataobj=np.moveaxis(signal.reshape(2, 2, 2, -1), -1, 0),
+        affine=np.eye(4),
+        brainmask=np.ones((2, 2, 2), dtype=bool),
+        gradients=format_gradients(np.column_stack((gtab.bvecs, gtab.bvals))),
+        bzero=np.full((2, 2, 2), 1000.0) if has_bzero else None,
+    )
+
+    predicted = model.DTIModel(dataset).fit_predict(3)
+
+    assert predicted is not None
+    # Without a b=0, the stand-in clips the few signals above it
+    assert np.allclose(predicted.ravel(), signal[:, 3], rtol=0.05)
 
 
 @pytest.mark.parametrize(
