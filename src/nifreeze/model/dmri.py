@@ -263,7 +263,7 @@ class BaseDWIModel(BaseModel):
     }
 
     def __init__(self, dataset: DWI, max_b: float | int | None = None, **kwargs):
-        """Initialization.
+        """
 
         Parameters
         ----------
@@ -472,7 +472,6 @@ class AverageDWIModel(ExpectationModel):
         **kwargs,
     ):
         r"""
-        Implement object initialization.
 
         Parameters
         ----------
@@ -649,7 +648,7 @@ class GPLOOModel(ClosedFormLOVOMixin, GPModel):
         hyperparameters: str | Path | Mapping[str, Any] | None = None,
         **kwargs,
     ):
-        """Initialization.
+        """
 
         Parameters
         ----------
@@ -721,7 +720,7 @@ class GQIKRRModel(ClosedFormLOVOMixin, GQIModel):
         krr_lambda_grid: Sequence[float] = DEFAULT_KRR_LAMBDA_GRID,
         **kwargs,
     ):
-        """Initialization.
+        """
 
         Parameters
         ----------
