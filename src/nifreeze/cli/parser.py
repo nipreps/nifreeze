@@ -79,7 +79,7 @@ def _build_parser() -> ArgumentParser:
     )
 
     parser.add_argument(
-        "--brainmask", action="store", type=Path, help="Path to a brain mask in NIfTI format."
+        "--brainmask_file", action="store", type=Path, help="Path to a brain mask in NIfTI format."
     )
 
     parser.add_argument(
