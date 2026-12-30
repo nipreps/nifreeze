@@ -251,6 +251,8 @@ class BaseDWIModel(BaseModel):
     """Whether the model requires more than one non-zero shell."""
     excludes_b0: bool = False
     """Whether ``b=0`` volumes are excluded from fitting/prediction."""
+    predicts_with_fitted_S0: bool = False
+    """Whether predictions use the ``S0`` estimated by the fit, not the measured ``b=0``."""
 
     __slots__ = {
         "_max_b": "The maximum b-value supported by the model",
@@ -350,7 +352,8 @@ class BaseDWIModel(BaseModel):
         model_str = getattr(self, "_model_class", "")
 
         # Append the b0 (if existing) to the gradients and the data for the
-        # kurtosis model.
+        # kurtosis model. A tensor fitted on a single shell also needs one, as
+        # S0 cannot be told apart from an isotropic change of the tensor.
         # Appending instead of prepending avoids index manipulation.
         is_dki = "DiffusionKurtosisModel" in model_str
         if is_dki:
@@ -358,6 +361,9 @@ class BaseDWIModel(BaseModel):
             if bzero is not None:
                 bzero = bzero[self._data_mask, ...]
             data, gtab = _append_bzero(data, gtab, bzero=bzero)
+        elif self.predicts_with_fitted_S0 and not check_multi_b(gtab, 2):
+            # ``_S0`` stands in when there is no b0 or it is ignored
+            data, gtab = _append_bzero(data, gtab, bzero=self._S0)
 
         n_jobs = n_jobs or 1
         if not model_str:
@@ -369,6 +375,7 @@ class BaseDWIModel(BaseModel):
         model_kwargs = {
             **self._model_kwargs,
             **{key: kwargs.pop(key) for key in getattr(self, "_modelargs", ()) if key in kwargs},
+            **({"return_S0_hat": True} if self.predicts_with_fitted_S0 else {}),
         }
         model = getattr(import_module(module_name), class_name)(gtab, **model_kwargs)
 
@@ -428,13 +435,16 @@ class BaseDWIModel(BaseModel):
             gradient[np.newaxis, -1], gradient[np.newaxis, :-1]
         )
 
+        # Given no S0, DIPY predicts with the one the fit estimated
+        S0 = None if self.predicts_with_fitted_S0 else self._S0
+
         if n_models == 1:
             predicted, _ = _exec_predict(
-                self._models[0], **(kwargs | {"gtab": gradient, "S0": self._S0})
+                self._models[0], **(kwargs | {"gtab": gradient, "S0": S0})
             )
         else:
             predicted = [None] * n_models
-            S0 = np.array_split(self._S0, n_models)
+            S0_chunks = [None] * n_models if S0 is None else np.array_split(S0, n_models)
 
             # Parallelize process with joblib
             with Parallel(n_jobs=n_models) as executor:
@@ -442,7 +452,7 @@ class BaseDWIModel(BaseModel):
                     delayed(_exec_predict)(
                         model,
                         chunk=i,
-                        **(kwargs | {"gtab": gradient, "S0": S0[i]}),
+                        **(kwargs | {"gtab": gradient, "S0": S0_chunks[i]}),
                     )
                     for i, model in enumerate(self._models)
                 )
@@ -526,6 +536,7 @@ class DTIModel(BaseDWIModel):
     """A wrapper of :obj:`dipy.reconst.dti.TensorModel`."""
 
     applicable_schemes = frozenset({"single-shell", "multi-shell"})
+    predicts_with_fitted_S0 = True
 
     _modelargs = (
         "min_signal",
