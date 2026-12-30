@@ -34,6 +34,7 @@ from nifreeze.model.dmri import (
     GPLOOModel,
     GPModel,
     GQIKRRModel,
+    GQIModel,
 )
 from nifreeze.model.pet import BSplinePETModel
 
@@ -46,6 +47,7 @@ __all__ = (
     "GPModel",
     "GPLOOModel",
     "GQIKRRModel",
+    "GQIModel",
     "TrivialModel",
     "BSplinePETModel",
 )
