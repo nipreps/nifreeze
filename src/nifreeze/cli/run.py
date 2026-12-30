@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> None:
     # Open the data with the given file path
     dataset: BaseDataset = load(
         args.input_file,
-        brainmask_file=args.brainmask if args.brainmask else None,
+        brainmask_file=args.brainmask_file if args.brainmask_file else None,
         **extra_kwargs,
     )
     if args.phase_encoding is not None:
