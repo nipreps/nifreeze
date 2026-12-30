@@ -527,7 +527,7 @@ def simulate_multifiber_voxels(
             # Set a number of voxels where volume fractions will be similar vs.
             # others with a very dominant fiber
             count_nondominant_vf = rng.integers(1, _counts + 1, size=1).item()
-            count_dominant_vf = _counts - count_nondominant_vf
+            count_dominant_vf = int(_counts) - count_nondominant_vf
             signal_nondominant_vf = simulate_two_fiber_multivoxel(
                 gtab, S0, snr, count_nondominant_vf, rng, False
             )
@@ -536,7 +536,7 @@ def simulate_multifiber_voxels(
             )
             _signal = np.vstack([signal_nondominant_vf, signal_dominant_vf])
         elif _unique == 3:
-            _signal = simulate_three_fiber_multivoxel(gtab, S0, snr, _counts, rng)
+            _signal = simulate_three_fiber_multivoxel(gtab, S0, snr, int(_counts), rng)
         else:
             raise NotImplementedError(
                 "Diffusion gradient-encoding signal generation not implemented "
