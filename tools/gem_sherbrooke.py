@@ -80,7 +80,7 @@ def inputs() -> tuple[Path, Path, Path]:
     return Path(dwi), Path(bvec), Path(bval)
 
 
-def brain_mask(dwi: Path, bval: Path, path: Path) -> Path:
+def compute_brainmask(dwi: Path, bval: Path, path: Path) -> Path:
     """A brain mask from ``median_otsu`` on the b=0 volumes (written once)."""
     from dipy.segment.mask import median_otsu
 
@@ -280,7 +280,7 @@ def main(argv: list[str] | None = None) -> None:
     args.work.mkdir(parents=True, exist_ok=True)
     args.out.mkdir(parents=True, exist_ok=True)
     dwi, bvec, bval = inputs()
-    mask = brain_mask(dwi, bval, args.work / "brainmask.nii.gz")
+    mask = compute_brainmask(dwi, bval, args.work / "brainmask.nii.gz")
     if not args.figure_only:
         run(dwi, bvec, bval, mask, args.work)
     table = sizes(args.work, mask)

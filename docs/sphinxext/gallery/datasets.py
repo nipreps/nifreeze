@@ -254,7 +254,7 @@ def _get(ds_path: Path, files: Sequence[Path]) -> None:
     subprocess.run([datalad, "-C", str(ds_path), "get", *[str(f) for f in missing]], check=True)
 
 
-def _brain_mask(data: np.ndarray, bvals: np.ndarray, *, median_radius: int, numpass: int):
+def _compute_brainmask(data: np.ndarray, bvals: np.ndarray, *, median_radius: int, numpass: int):
     """Compute a brain mask from the ``b=0`` volumes via ``median_otsu``."""
     from dipy.segment.mask import median_otsu
 
@@ -316,7 +316,7 @@ def _load_dwi(
     bvals = table[:, 3]
     gradients = format_gradients(table)
 
-    mask = _brain_mask(data, bvals, median_radius=median_radius, numpass=numpass)
+    mask = _compute_brainmask(data, bvals, median_radius=median_radius, numpass=numpass)
     if crop:
         data, mask, affine = _crop_to_mask(data, mask, affine)
 
