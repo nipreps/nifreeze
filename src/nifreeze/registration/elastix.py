@@ -73,7 +73,9 @@ NO_STAGES_ERROR_MSG = "Elastix settings need at least one stage"
 """Settings without stages error message."""
 
 
-def get_settings(align_config: Mapping[str, Any] | str | PathLike | None = None) -> dict:
+def get_settings(
+    align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
+) -> dict[str, Any]:
     """
     Read elastix settings.
 
@@ -128,10 +130,12 @@ def _coded(data: np.ndarray, window: tuple[float, float]) -> np.ndarray:
     """
     a_min, a_max = window
     if np.issubdtype(data.dtype, np.integer):
-        return np.clip(data, int(np.ceil(a_min)), int(np.floor(a_max))).astype("float32")
+        return np.asarray(
+            np.clip(data, int(np.ceil(a_min)), int(np.floor(a_max))).astype("float32")
+        )
     step = (a_max - a_min) / WINDOW_LEVELS
     codes = np.round((np.clip(data, a_min, a_max) - a_min) / step)
-    return (codes * step + a_min).astype("float32")
+    return np.asarray((codes * step + a_min).astype("float32"))
 
 
 def _quantile(data: np.ndarray, q: float) -> float:
@@ -156,7 +160,7 @@ def _winsorize(data: np.ndarray, lower: float, upper: float) -> np.ndarray:
     """Clip to two quantiles and rescale to [0, 1], in double precision as ANTs does."""
     low, high = _quantile(data, lower), _quantile(data, upper)
     values = np.asarray(data, dtype="float64")
-    return np.clip((values - low) / (high - low), 0.0, 1.0).astype("float32")
+    return np.asarray(np.clip((values - low) / (high - low), 0.0, 1.0).astype("float32"))
 
 
 def _to_itk(data: np.ndarray, affine: np.ndarray, pixel: str = "float32") -> Any:
@@ -181,7 +185,7 @@ def _per_level(value: float | Sequence[float], levels: int) -> list[float]:
 
 
 def _parameter_maps(
-    settings: dict, mask: np.ndarray, spacing: np.ndarray, seed: int | None
+    settings: dict[str, Any], mask: np.ndarray, spacing: np.ndarray, seed: int | None
 ) -> list[dict[str, list[str]]]:
     """
     The stages' parameter maps, with the values that depend on the data.
@@ -246,14 +250,23 @@ class Elastix(Registration):
 
     def __init__(
         self,
-        align_config: Mapping[str, Any] | str | PathLike | None = None,
+        align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
         *,
         seed: int | None = 12345,
         **kwargs: Any,
     ) -> None:
         super().__init__(get_settings(align_config), seed=seed, **kwargs)
 
-    def _register(self, fixed, moving, affine, mask, index, init, window) -> np.ndarray:
+    def _register(
+        self,
+        fixed: np.ndarray,
+        moving: np.ndarray,
+        affine: np.ndarray,
+        mask: np.ndarray | None,
+        index: int,
+        init: np.ndarray | None,
+        window: tuple[float, float] | None,
+    ) -> np.ndarray:
         import itk
 
         mask = np.ones(fixed.shape, dtype=bool) if mask is None else np.asanyarray(mask, bool)
@@ -271,7 +284,7 @@ class Elastix(Registration):
             moving_values = _winsorize(moving_values, lower, upper)
         if self.debug_dir is not None:
             for name, values in (("predicted", fixed_values), ("sample", moving_values)):
-                nb.Nifti1Image(values, affine).to_filename(
+                nb.Nifti1Image(values, affine).to_filename(  # type: ignore[no-untyped-call]
                     self.debug_dir / f"{name}_{index:05d}.nii"
                 )
 
@@ -324,4 +337,4 @@ class Elastix(Registration):
         finally:
             threader.SetGlobalMaximumNumberOfThreads(previous[0])
             threader.SetGlobalDefaultNumberOfThreads(previous[1])
-        return LPS @ total @ LPS
+        return np.asarray(LPS @ total @ LPS)

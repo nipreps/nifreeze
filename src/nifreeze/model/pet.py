@@ -24,7 +24,7 @@
 
 from abc import ABC, ABCMeta, abstractmethod
 from os import cpu_count
-from typing import Union
+from typing import Any, Union
 
 import numpy as np
 
@@ -33,7 +33,7 @@ from scipy import linalg as la
 from scipy.interpolate import BSpline
 
 from nifreeze.data.pet import PET
-from nifreeze.model.base import BaseModel
+from nifreeze.model.base import BaseModel, FittingModel, PredictingModel
 
 PET_OBJECT_ERROR_MSG = "Dataset MUST be a PET object."
 """PET object error message."""
@@ -66,16 +66,20 @@ MIN_TIMEPOINTS_ERROR_MSG = """\
 """PET model fitting minimum fitting timepoint allowed values error."""
 
 
-def _exec_fit(model, data, chunk=None, **kwargs):
+def _exec_fit(
+    model: FittingModel, data: np.ndarray, chunk: int | None = None, **kwargs: Any
+) -> tuple[Any, int | None]:
     return model.fit(data, **kwargs), chunk
 
 
-def _exec_predict(model, chunk=None, **kwargs):
+def _exec_predict(
+    model: PredictingModel, chunk: int | None = None, **kwargs: Any
+) -> tuple[np.ndarray, int | None]:
     """Propagate model parameters and call predict."""
     return np.squeeze(model.predict(**kwargs)), chunk
 
 
-def _build_bspline_knots(x, n_ctrl, order):
+def _build_bspline_knots(x: np.ndarray, n_ctrl: int, order: int) -> np.ndarray:
     """Build an open/clamped B-spline knot vector over the domain of ``x``.
 
     Constructs a 1D knot vector (in the same units as ``x``) suitable
@@ -135,12 +139,15 @@ class BasePETModel(BaseModel, ABC):
         "_models": "List with one or more (if parallel execution) model instances",
     }
 
+    # Narrow the inherited dataset type for PET-specific attributes
+    _dataset: PET
+
     def __init__(
         self,
         dataset: PET,
         min_timepoints: int = MIN_N_TIMEPOINTS,
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> None:
         """
 
         Parameters
@@ -169,7 +176,7 @@ class BasePETModel(BaseModel, ABC):
         return self._locked_fit is not None
 
     @abstractmethod
-    def fit_predict(self, index: int | None = None, **kwargs) -> Union[np.ndarray, None]:
+    def fit_predict(self, index: int | None = None, **kwargs: Any) -> Union[np.ndarray, None]:
         """Predict the corrected volume."""
         return None
 
@@ -188,8 +195,8 @@ class BSplinePETModel(BasePETModel):
         dataset: PET,
         n_ctrl: int = DEFAULT_BSPLINE_N_CTRL,
         order: int = DEFAULT_BSPLINE_ORDER,
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> None:
         """Create the B-Spline interpolating matrix.
 
         Parameters
@@ -225,7 +232,7 @@ class BSplinePETModel(BasePETModel):
         # Time-coordinates of the B-Spline knots
         self._t = _build_bspline_knots(self._dataset.midframe, self._n_ctrl, self._order)
 
-    def fit_predict(self, index: int | None = None, **kwargs) -> Union[np.ndarray, None]:
+    def fit_predict(self, index: int | None = None, **kwargs: Any) -> Union[np.ndarray, None]:
         """Return the corrected volume using B-spline interpolation.
 
         Predictions for times earlier than the configured start time will return
@@ -280,7 +287,7 @@ class BSplinePETModel(BasePETModel):
         datashape = self._dataset.shape3d
 
         if brainmask is None:
-            return predicted.reshape(datashape)
+            return np.asarray(predicted.reshape(datashape))
 
         retval = np.zeros(datashape, dtype=self._dataset.dataobj.dtype)
         retval[brainmask] = predicted

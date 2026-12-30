@@ -70,7 +70,9 @@ def default_backend() -> str:
     return "elastix"
 
 
-def load_config(align_config: Mapping | str | PathLike | None, backend: str) -> dict:
+def load_config(
+    align_config: Mapping[str, Any] | str | PathLike[str] | None, backend: str
+) -> dict[str, Any]:
     """
     Read one backend's settings.
 
@@ -106,7 +108,8 @@ def load_config(align_config: Mapping | str | PathLike | None, backend: str) -> 
     sections = yaml.safe_load(path.read_text())
     if backend not in sections:
         raise ValueError(f"{path} has no settings for {backend} (it has: {', '.join(sections)}).")
-    return sections[backend]
+    settings: dict[str, Any] = sections[backend]
+    return settings
 
 
 class RegistrationFactory:
@@ -127,7 +130,8 @@ class RegistrationFactory:
         module, _, cls = BACKENDS.get(name.lower(), name).partition(":")
         if not cls:
             raise ValueError(f"Unknown registration backend {name!r} (of {sorted(BACKENDS)}).")
-        return getattr(import_module(module), cls)(**kwargs)
+        registration: Registration = getattr(import_module(module), cls)(**kwargs)
+        return registration
 
 
 class Registration(ABC):
@@ -162,7 +166,7 @@ class Registration(ABC):
 
     def __init__(
         self,
-        align_config: Mapping | str | PathLike | None = None,
+        align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
         *,
         seed: int | None = None,
         num_threads: int | None = None,
@@ -287,7 +291,7 @@ def _write_aligned(moving_path: str | Path, matrix: np.ndarray, out_path: str | 
     """
     raw = Path(moving_path).read_bytes()
     # Parse the header from the file itself: a loaded image's header has its scaling reset
-    header = nb.Nifti1Header.from_fileobj(BytesIO(raw))
+    header = nb.Nifti1Header.from_fileobj(BytesIO(raw))  # type: ignore[no-untyped-call]
     aligned = np.linalg.inv(matrix) @ header.get_best_affine()
     header.set_sform(aligned, code=1)
     header.set_qform(aligned, code=1)

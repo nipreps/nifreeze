@@ -31,7 +31,7 @@ import numpy as np
 from nifreeze.data.base import BaseDataset
 
 
-def lovo_split(dataset: BaseDataset, index: int) -> tuple[Any, Any]:
+def lovo_split(dataset: BaseDataset[Any], index: int) -> tuple[Any, Any]:
     """
     Produce one fold of LOVO (leave-one-volume-out).
 

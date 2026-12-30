@@ -74,7 +74,7 @@ LBFGS_CONFIGURABLE_OPTIONS = {"disp", "maxiter", "ftol", "gtol"}
 """The set of extended options that can be set on the default BFGS."""
 LBFGS_DEFAULT_GTOL: float = 1e-5
 """SciPy's default L-BFGS-B projected-gradient tolerance."""
-CONFIGURABLE_OPTIONS: Mapping[str, set] = {
+CONFIGURABLE_OPTIONS: Mapping[str, set[str]] = {
     "Nelder-Mead": {"disp", "maxiter", "adaptive", "fatol"},
     "CG": {"disp", "maxiter", "gtol"},
 }
@@ -185,7 +185,7 @@ class DiffusionGPR(GaussianProcessRegressor):
 
     """
 
-    optimizer: str | Callable | None = None
+    optimizer: str | Callable[..., Any] | None = None
 
     _parameter_constraints = {
         "kernel": [None, Kernel],
@@ -203,7 +203,7 @@ class DiffusionGPR(GaussianProcessRegressor):
         kernel: Kernel | None = None,
         *,
         alpha: float = 0.5,
-        optimizer: str | Callable | None = "fmin_l_bfgs_b",
+        optimizer: str | Callable[..., Any] | None = "fmin_l_bfgs_b",
         n_restarts_optimizer: int = 0,
         copy_X_train: bool = True,
         normalize_y: bool = True,
@@ -240,7 +240,7 @@ class DiffusionGPR(GaussianProcessRegressor):
 
     def _constrained_optimization(
         self,
-        obj_func: Callable,
+        obj_func: Callable[..., Any],
         initial_theta: np.ndarray,
         bounds: Sequence[tuple[float, float]] | Bounds,
     ) -> tuple[npt.NDArray[np.float64], float]:
@@ -260,11 +260,13 @@ class DiffusionGPR(GaussianProcessRegressor):
             # Keep the (absolute) projected-gradient tolerance in unscaled units
             options["gtol"] = options.get("gtol", LBFGS_DEFAULT_GTOL) * scale
 
-            def scaled_obj_func(theta: np.ndarray, eval_gradient: bool = True):
+            def scaled_obj_func(
+                theta: np.ndarray, eval_gradient: bool = True
+            ) -> float | tuple[float, np.ndarray]:
                 if eval_gradient:
                     value, gradient = obj_func(theta, eval_gradient)
                     return value * scale, gradient * scale
-                return obj_func(theta, eval_gradient) * scale
+                return float(obj_func(theta, eval_gradient) * scale)
 
             opt_res = optimize.minimize(
                 scaled_obj_func,
@@ -311,7 +313,10 @@ class DiffusionGPR(GaussianProcessRegressor):
             return opt_res.x, opt_res.fun
 
         if callable(self.optimizer):
-            return self.optimizer(obj_func, initial_theta, bounds=bounds)
+            result: tuple[npt.NDArray[np.float64], float] = self.optimizer(
+                obj_func, initial_theta, bounds=bounds
+            )
+            return result
 
         raise ValueError(UNKNOWN_OPTIMIZER_ERROR_MSG.format(optimizer=self.optimizer))
 
@@ -386,7 +391,7 @@ class ExponentialKriging(Kernel):
         C_theta = exponential_covariance(thetas, self.beta_a)
 
         if not eval_gradient:
-            return self.beta_l * C_theta
+            return np.asarray(self.beta_l * C_theta)
 
         # scikit-learn expects gradients w.r.t. the *log* of each hyperparameter.
         K_gradient = np.zeros((*thetas.shape, 2))
@@ -492,7 +497,7 @@ class SphericalKriging(Kernel):
         C_theta = spherical_covariance(thetas, self.beta_a)
 
         if not eval_gradient:
-            return self.beta_l * C_theta
+            return np.array(self.beta_l * C_theta)
 
         # scikit-learn expects gradients w.r.t. the *log* of each hyperparameter.
         deriv_a = np.zeros_like(thetas)
@@ -588,7 +593,7 @@ class MultiShellKernel(KernelOperator):
     def _set_k1(self, value: Kernel) -> None:
         self._k1 = value
 
-    k1 = property(_get_k1, _set_k1)  # type: ignore[assignment]
+    k1 = property(_get_k1, _set_k1)
 
     def _get_k2(self) -> Kernel:
         """:class:`~sklearn.gaussian_process.kernels.Kernel`: Second base kernel
@@ -599,15 +604,15 @@ class MultiShellKernel(KernelOperator):
     def _set_k2(self, value: Kernel) -> None:
         self._k2 = value
 
-    k2 = property(_get_k2, _set_k2)  # type: ignore[assignment]
+    k2 = property(_get_k2, _set_k2)
 
-    def get_params(self, deep: bool = True) -> dict:
+    def get_params(self, deep: bool = True) -> dict[str, Any]:
         # ``clone()`` calls ``get_params(deep=False)`` and re-invokes ``__init__``,
         # so the shallow keys must match the constructor signature (not the
         # inherited ``k1``/``k2``). With ``deep=True`` we also surface the
         # sub-kernels' parameters, keeping ``get_params``/``set_params`` and
         # ``hyperparameters`` consistent under the constructor's names.
-        params: dict = {
+        params: dict[str, Any] = {
             "orientation_kernel": self.orientation_kernel,
             "radial_kernel": self.radial_kernel,
             "orientation_dims": self.orientation_dims,
@@ -666,11 +671,11 @@ class MultiShellKernel(KernelOperator):
             K2, g2 = self.k2(X_b, Y_b, eval_gradient=True)
             return K1 * K2, np.dstack((g1 * K2[:, :, np.newaxis], g2 * K1[:, :, np.newaxis]))
 
-        return self.k1(X_o, Y_o) * self.k2(X_b, Y_b)
+        return np.asarray(self.k1(X_o, Y_o) * self.k2(X_b, Y_b))
 
     def diag(self, X: npt.ArrayLike) -> np.ndarray:
         X_o, X_b = self._split(np.asarray(X))
-        return self.k1.diag(X_o) * self.k2.diag(X_b)
+        return np.asarray(self.k1.diag(X_o) * self.k2.diag(X_b))
 
     def __repr__(self) -> str:
         return f"MultiShellKernel({self.k1} * {self.k2})"
@@ -729,7 +734,7 @@ def exponential_covariance(theta: np.ndarray, a: float) -> np.ndarray:
     .. footbibliography::
 
     """
-    return np.exp(-theta / a)
+    return np.array(np.exp(-theta / a))
 
 
 def spherical_covariance(theta: np.ndarray, a: float) -> np.ndarray:
@@ -768,7 +773,7 @@ def spherical_covariance(theta: np.ndarray, a: float) -> np.ndarray:
     .. footbibliography::
 
     """
-    return np.where(theta <= a, 1 - 1.5 * theta / a + 0.5 * (theta**3) / (a**3), 0.0)
+    return np.asarray(np.where(theta <= a, 1 - 1.5 * theta / a + 0.5 * (theta**3) / (a**3), 0.0))
 
 
 def compute_pairwise_angles(
@@ -834,4 +839,4 @@ def compute_pairwise_angles(
     cosines = np.clip(cosine_similarity(X, Y, dense_output=dense_output), -1.0, 1.0)
     thetas = np.arccos(np.abs(cosines)) if closest_polarity else np.arccos(cosines)
     thetas[np.abs(thetas) < THETA_EPSILON] = 0.0
-    return thetas
+    return np.array(thetas)

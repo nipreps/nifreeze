@@ -27,7 +27,7 @@ from __future__ import annotations
 from os import cpu_count
 from pathlib import Path
 from timeit import default_timer as timer
-from typing import TypeVar
+from typing import Any, Iterator, TypeVar
 
 import numpy as np
 from tqdm import tqdm
@@ -39,7 +39,7 @@ from nifreeze.registration.base import AFFINE, Registration, RegistrationFactory
 from nifreeze.registration.gem import GEM
 from nifreeze.utils import iterators
 
-DatasetT = TypeVar("DatasetT", bound=BaseDataset)
+DatasetT = TypeVar("DatasetT", bound=BaseDataset[Any])
 
 DEFAULT_CHUNK_SIZE: int = int(1e6)
 ALIGN_CONFIGS = {"motion": None, "eddy": AFFINE}
@@ -55,6 +55,9 @@ GEM_ESTIMATES_ERROR_MSG = (
     "GEM estimates the eddy currents of a DWI: give the estimator estimates='eddy', not {field!r}."
 )
 """GEM asked for other estimates than the eddy currents error message."""
+MISSING_PREDICTION_ERROR_MSG = "Model did not produce a prediction for volume {index}"
+"""Runtime error message when the transformation cannot be computed due to a missing precition."""
+
 FIT_MSG = "Fit&predict"
 REG_MSG = "Realign"
 
@@ -62,7 +65,7 @@ REG_MSG = "Realign"
 class Filter:
     """Alters an input data object (e.g., downsampling)."""
 
-    def run(self, dataset: DatasetT, **kwargs) -> DatasetT:
+    def run(self, dataset: DatasetT, **kwargs: Any) -> DatasetT:
         """
         Trigger execution of the designated filter.
 
@@ -164,14 +167,14 @@ class Estimator:
         model: BaseModel | str,
         strategy: str = "random",
         prev: Estimator | Filter | None = None,
-        model_kwargs: dict | None = None,
+        model_kwargs: dict[str, Any] | None = None,
         single_fit: bool = False,
         start_index: int = 0,
         stop_index: int | None = None,
         backend: Registration | GEM | str | None = None,
         estimates: str = "motion",
-        **kwargs,
-    ):
+        **kwargs: Any,
+    ) -> None:
         self._model = model
         self._prev = prev
         self._strategy = strategy
@@ -187,7 +190,7 @@ class Estimator:
         self._backend = backend
         self._estimates = estimates
 
-    def run(self, dataset: DatasetT, **kwargs) -> Self:
+    def run(self, dataset: DatasetT, **kwargs: Any) -> Self:
         """
         Trigger execution of the workflow this estimator belongs.
 
@@ -365,10 +368,9 @@ class Estimator:
                 pbar.set_description_str(f"{FIT_MSG: <16} vol. <{i}>")
 
                 # fit the model
-                predicted = model.fit_predict(  # type: ignore[union-attr]
-                    i,
-                    **fit_pred_kwargs,
-                )
+                predicted = model.fit_predict(i, **fit_pred_kwargs)
+                if predicted is None:
+                    raise RuntimeError(MISSING_PREDICTION_ERROR_MSG.format(index=i))
 
                 # Start from the current mapping, every estimate composed (left by a
                 # previous estimator of the chain, or stored in the dataset)
@@ -395,7 +397,7 @@ class Estimator:
 
         return self
 
-    def _gem(self, kwargs: dict) -> GEM:
+    def _gem(self, kwargs: dict[str, Any]) -> GEM:
         """
         The GEM given, or one built for this run (``backend="gem"``).
 
@@ -409,11 +411,11 @@ class Estimator:
 
     def _fit_field(
         self,
-        dataset: BaseDataset,
+        dataset: BaseDataset[Any],
         model: BaseModel,
-        index_iter,
-        fit_pred_kwargs: dict,
-        view: BaseDataset | None,
+        index_iter: Iterator[int],
+        fit_pred_kwargs: dict[str, Any],
+        view: BaseDataset[Any] | None,
         num_threads: int | None,
         fit: GEM,
     ) -> Self:
@@ -443,7 +445,7 @@ class Estimator:
         with tqdm(total=len(indices), unit="vols.") as pbar:
             for i in indices:
                 pbar.set_description_str(f"{FIT_MSG: <16} vol. <{i}>")
-                predicted = model.fit_predict(i, **fit_pred_kwargs)  # type: ignore[union-attr]
+                predicted = model.fit_predict(i, **fit_pred_kwargs)
                 assert predicted is not None  # a held-out volume is always predicted
                 fit.add(
                     i,
@@ -471,7 +473,7 @@ class Estimator:
         return self
 
     def _store(
-        self, dataset: BaseDataset, registration: Registration, index: int, matrix: np.ndarray
+        self, dataset: BaseDataset[Any], registration: Registration, index: int, matrix: np.ndarray
     ) -> None:
         """
         Store a volume's estimate in this estimator's field of the dataset.
