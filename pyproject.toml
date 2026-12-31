@@ -205,7 +205,7 @@ ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 99
-exclude = [
+extend-exclude = [
   ".eggs",
   ".git",
   ".hg",
@@ -231,9 +231,6 @@ select = [
 ignore = [
   "E203"
 ]
-
-[tool.ruff.lint.flake8-quotes]
-inline-quotes = "double"
 
 [tool.ruff.lint.extend-per-file-ignores]
 "*/__init__.py" = ["F401"]
@@ -304,7 +301,7 @@ omit = [
 
 [tool.coverage.report]
 # Regexes for lines to exclude from consideration
-exclude_lines = [
+exclude_also = [
   "raise NotImplementedError",
   "warnings\\.warn",
   "pragma: no cover",  # pragma is just a convention here
@@ -315,4 +312,4 @@ exclude_lines = [
 # mapp, reson -- Mapp. and Reson. abbreviations in citation
 ignore-words-list = "nd,mapp,reson"
 skip = """
-./.git,./docs/edd/gallery,*.pdf,*.svg,*.min.js,*.ipynb"""
+./.git,./docs/edd/gallery,*.pdf,*.svg,*.min.js,*.ipynb,uv.lock"""
