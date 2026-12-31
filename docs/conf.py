@@ -321,6 +321,7 @@ import ast
 import inspect
 import textwrap
 from collections.abc import Callable
+from importlib.util import module_from_spec, spec_from_file_location
 from typing import Protocol, cast
 
 import attrs
@@ -329,6 +330,8 @@ from sphinx.ext.autodoc import AttributeDocumenter, DataDocumenter
 # Sphinx 9 uses a new autodoc implementation; custom documenters require
 # the legacy implementation. Sphinx 7.4 ignores this setting.
 autodoc_use_legacy_class_based = True
+
+DOCS_DIR = Path(__file__).parent.resolve()
 
 
 def _source_tree(obj):
@@ -484,6 +487,17 @@ def _source_defaults(obj):
     return defaults
 
 
+def _generate_model_matrix(app) -> None:
+    script_path = DOCS_DIR / "methods" / "generate_model_matrix.py"
+    spec = spec_from_file_location("_nifreeze_model_matrix_gen", script_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load generator script from {script_path}")
+
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.write_model_matrix_rst(DOCS_DIR / "_generated" / "model_matrix.rst")
+
+
 def autodoc_process_signature(app, what, name, obj, options, signature, return_annotation):
     """Sphinx hook: post-process rendered signatures.
 
@@ -551,3 +565,4 @@ def setup(app):
     # Sphinx 9 registers its documenters at the default priority (500)
     app.connect("config-inited", _register_source_documenters, priority=800)
     app.connect("autodoc-process-signature", autodoc_process_signature)
+    app.connect("builder-inited", _generate_model_matrix)

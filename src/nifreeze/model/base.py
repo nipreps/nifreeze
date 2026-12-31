@@ -23,13 +23,21 @@
 """Base infrastructure for nifreeze's models."""
 
 from abc import ABC, ABCMeta, abstractmethod
-from typing import Any, Protocol
+from importlib import import_module
+from types import MappingProxyType
+from typing import Any, NamedTuple, Protocol
 from warnings import warn
 
 import numpy as np
 
 from nifreeze.data.base import BaseDataset
 
+NO_MODEL_IDENTIFIER_ERROR_MSG = "No model identifier provided."
+"""Error message when no model identifier is passed to the factory."""
+MISSING_DATASET_ERROR_MSG = "Missing required keyword argument 'dataset'."
+"""Error message when the required dataset argument is omitted."""
+SUPPORTED_MODELS_SUFFIX_MSG = "Supported keys: {supported}."
+"""Suffix listing valid model identifiers in unsupported-model errors."""
 MASK_ABSENCE_WARN_MSG = (
     "No mask provided; consider using a mask to avoid issues in model optimization."
 )
@@ -44,6 +52,112 @@ SINGLE_FIT_CANARY_MSG = (
     "validates the implementation rather than being a genuine prediction."
 )
 """Single-fit canary warning message."""
+
+_MODEL_REGISTRY: dict[str, tuple[str, str]] = {
+    "trivial": ("nifreeze.model.base", "TrivialModel"),
+    "bzero": ("nifreeze.model.base", "TrivialModel"),
+    "s0": ("nifreeze.model.base", "TrivialModel"),
+    "avg": ("nifreeze.model.base", "ExpectationModel"),
+    "average": ("nifreeze.model.base", "ExpectationModel"),
+    "mean": ("nifreeze.model.base", "ExpectationModel"),
+    "avgdwi": ("nifreeze.model.dmri", "AverageDWIModel"),
+    "averagedwi": ("nifreeze.model.dmri", "AverageDWIModel"),
+    "meandwi": ("nifreeze.model.dmri", "AverageDWIModel"),
+    "dti": ("nifreeze.model.dmri", "DTIModel"),
+    "dki": ("nifreeze.model.dmri", "DKIModel"),
+    "gqi": ("nifreeze.model.dmri", "GQIModel"),
+    "gp": ("nifreeze.model.dmri", "GPModel"),
+    "gpr": ("nifreeze.model.dmri", "GPModel"),
+    "gaussianprocess": ("nifreeze.model.dmri", "GPModel"),
+    "gp-loo": ("nifreeze.model.dmri", "GPLOOModel"),
+    "gploo": ("nifreeze.model.dmri", "GPLOOModel"),
+    "gqi-krr": ("nifreeze.model.dmri", "GQIKRRModel"),
+    "gqikrr": ("nifreeze.model.dmri", "GQIKRRModel"),
+    "pet": ("nifreeze.model.pet", "BSplinePETModel"),
+}
+
+_CANONICAL_NAMES: dict[str, str] = {
+    "trivial": "trivial",
+    "avg": "avg",
+    "avgdwi": "avgdwi",
+    "dti": "dti",
+    "dki": "dki",
+    "gqi": "gqi",
+    "gp": "gp",
+    "gp-loo": "gp-loo",
+    "gqi-krr": "gqi-krr",
+    "pet": "pet",
+}
+
+
+class ModelCapabilities(NamedTuple):
+    dmri: bool = False
+    pet: bool = False
+    fmri: bool = False
+    closed_form_lovo: bool = False
+
+
+def _infer_modalities(module_name: str) -> tuple[bool, bool, bool]:
+    """Infer ``(dmri, pet, fmri)`` modality flags from a model module path.
+
+    Parameters
+    ----------
+    module_name : :obj:`str`
+        Importable module path of the model class.
+
+    Returns
+    -------
+    :obj:`tuple`
+        Boolean tuple ``(dmri, pet, fmri)`` inferred from ``module_name``.
+    """
+    if module_name.endswith(".dmri"):
+        return True, False, False
+    if module_name.endswith(".pet"):
+        return False, True, False
+    if module_name.endswith(".fmri"):
+        return False, False, True
+    if module_name.endswith(".base"):
+        # Base models are cross-modality unless explicitly narrowed
+        return True, True, True
+    return False, False, False
+
+
+def _build_model_capabilities(
+    registry: dict[str, tuple[str, str]],
+) -> dict[str, ModelCapabilities]:
+    """Build deduplicated ``ModelCapabilities`` entries from a model registry.
+
+    Parameters
+    ----------
+    registry : :obj:`dict`
+        Mapping from model alias/key to ``(module_name, class_name)``.
+
+    Returns
+    -------
+    :obj:`dict`
+        Mapping from model class name to its inferred/overridden capabilities.
+    """
+    caps: dict[str, ModelCapabilities] = {}
+    for module_name, class_name in registry.values():
+        if class_name in caps:
+            continue
+        dmri, pet, fmri = _MODALITY_OVERRIDES.get(class_name, _infer_modalities(module_name))
+        caps[class_name] = ModelCapabilities(
+            dmri=dmri,
+            pet=pet,
+            fmri=fmri,
+            closed_form_lovo=class_name in _CLOSED_FORM_LOVO_CLASSES,
+        )
+    return caps
+
+
+_CLOSED_FORM_LOVO_CLASSES = frozenset({"GPLOOModel", "GQIKRRModel"})
+
+_MODALITY_OVERRIDES: dict[str, tuple[bool, bool, bool]] = {
+    "AverageDWIModel": (True, False, False),
+}
+
+_MODEL_CAPABILITIES: dict[str, ModelCapabilities] = _build_model_capabilities(_MODEL_REGISTRY)
 
 
 class FittingModel(Protocol):
@@ -83,65 +197,98 @@ class ModelFactory:
 
         Parameters
         ----------
-        model : :obj:`str`
-            Diffusion model.
-            Options: ``"DTI"``, ``"DKI"``, ``"GQI"``, ``"GP"``, ``"S0"``,
-            ``"AverageDWI"``. ``"GP"`` (aliases ``"GPR"``,
-            ``"GaussianProcess"``) builds a
-            :obj:`~nifreeze.model.dmri.GPModel`; pass ``kernel_model`` through
-            ``kwargs`` to select the covariance.
-            ``"GP-LOO"`` (:obj:`~nifreeze.model.dmri.GPLOOModel`) and
-            ``"GQI-KRR"`` (:obj:`~nifreeze.model.dmri.GQIKRRModel`) predict
-            each held-out volume in closed form (see :mod:`nifreeze.model.lovo`).
+        model : :obj:`str` or :obj:`None`, optional
+            Case-insensitive model identifier or alias. Call
+            :meth:`supported_models` or :meth:`aliases_by_class` at runtime to
+            discover available keys without risking stale documentation.
+        **kwargs
+            Keyword arguments forwarded to the target model constructor,
+            including ``dataset`` (and model-specific options such as
+            ``kernel_model`` for :obj:`~nifreeze.model.dmri.GPModel`).
 
         Return
         ------
         model : :obj:`~dipy.reconst.ReconstModel`
             A model object compliant with DIPY's interface.
 
+        Raises
+        ------
+        :exc:`RuntimeError`
+            If ``model`` is ``None`` (see :data:`NO_MODEL_IDENTIFIER_ERROR_MSG`).
+        :exc:`NotImplementedError`
+            If ``model`` is not registered in the factory (see
+            :data:`UNSUPPORTED_MODEL_ERROR_MSG`).
+        :exc:`KeyError`
+            If ``dataset`` is missing from ``kwargs`` (see
+            :data:`MISSING_DATASET_ERROR_MSG`).
         """
         if model is None:
-            raise RuntimeError("No model identifier provided.")
+            raise RuntimeError(NO_MODEL_IDENTIFIER_ERROR_MSG)
 
-        if model.lower() == "trivial":
-            return TrivialModel(kwargs.pop("dataset"), **kwargs)
+        key = model.lower()
+        target = _MODEL_REGISTRY.get(key)
+        if target is None:
+            supported = ", ".join(ModelFactory.supported_models())
+            raise NotImplementedError(
+                f"{UNSUPPORTED_MODEL_ERROR_MSG.format(model=model)} "
+                f"{SUPPORTED_MODELS_SUFFIX_MSG.format(supported=supported)}"
+            )
 
-        if model.lower() in ("avg", "average", "mean"):
-            return ExpectationModel(kwargs.pop("dataset"), **kwargs)
+        if "dataset" not in kwargs:
+            raise KeyError(MISSING_DATASET_ERROR_MSG)
 
-        if model.lower() in ("avgdwi", "averagedwi", "meandwi"):
-            from nifreeze.model.dmri import AverageDWIModel
+        dataset = kwargs.pop("dataset")
 
-            return AverageDWIModel(kwargs.pop("dataset"), **kwargs)
+        module_name, class_name = target
+        module = import_module(module_name)
+        model_cls: type[BaseModel] = getattr(module, class_name)
+        return model_cls(dataset, **kwargs)
 
-        if model.lower() in ("gp", "gpr", "gaussianprocess"):
-            from nifreeze.model.dmri import GPModel
+    @staticmethod
+    def registry() -> MappingProxyType[str, tuple[str, str]]:
+        """Return a read-only view of the internal model registry.
 
-            return GPModel(kwargs.pop("dataset"), **kwargs)
+        Returns
+        -------
+        :obj:`~types.MappingProxyType`
+            Read-only mapping from lowercase model keys to
+            ``(module_name, class_name)`` pairs.
+        """
+        return MappingProxyType(_MODEL_REGISTRY)
 
-        if model.lower() in ("gp-loo", "gploo"):
-            from nifreeze.model.dmri import GPLOOModel
+    @classmethod
+    def supported_models(cls, *, include_aliases: bool = True) -> tuple[str, ...]:
+        """Return supported model identifiers in sorted order.
 
-            return GPLOOModel(kwargs.pop("dataset"), **kwargs)
+        Parameters
+        ----------
+        include_aliases : :obj:`bool`, optional
+            If ``True``, include all registered alias keys. If ``False``, return
+            only canonical model identifiers.
 
-        if model.lower() in ("gqi-krr", "gqikrr"):
-            from nifreeze.model.dmri import GQIKRRModel
+        Returns
+        -------
+        :obj:`tuple` of :obj:`str`
+            Sorted model identifiers accepted by :meth:`init`.
+        """
+        if include_aliases:
+            return tuple(sorted(_MODEL_REGISTRY))
+        return tuple(sorted(set(_CANONICAL_NAMES.values())))
 
-            return GQIKRRModel(kwargs.pop("dataset"), **kwargs)
+    @classmethod
+    def aliases_by_class(cls) -> dict[str, tuple[str, ...]]:
+        """Group registered model identifiers by target class name.
 
-        if model.lower() == "pet":
-            from nifreeze.model.pet import BSplinePETModel
-
-            return BSplinePETModel(kwargs.pop("dataset"), **kwargs)
-        elif model.lower() in ("gqi", "dti", "dki"):
-            from importlib import import_module
-
-            thismod = import_module("nifreeze.model.dmri")
-            Model = getattr(thismod, f"{model.upper()}Model")
-            instance: BaseModel = Model(kwargs.pop("dataset"), **kwargs)
-            return instance
-
-        raise NotImplementedError(UNSUPPORTED_MODEL_ERROR_MSG.format(model=model))
+        Returns
+        -------
+        :obj:`dict` of :obj:`str` to :obj:`tuple` of :obj:`str`
+            Mapping from target model class name to a sorted tuple of
+            registered keys and aliases.
+        """
+        grouped: dict[str, list[str]] = {}
+        for key, (_, class_name) in _MODEL_REGISTRY.items():
+            grouped.setdefault(class_name, []).append(key)
+        return {name: tuple(sorted(keys)) for name, keys in sorted(grouped.items())}
 
 
 class BaseModel(ABC):
