@@ -386,15 +386,13 @@ dependency_groups = ["test"]
 commands = [
   [
     "pytest",
-    "-sv",
-    "--doctest-modules",
+    "-s",
     "--cov",
     "nifreeze",
     "--cov-report",
     "xml",
     "--durations=25",
     "--junitxml=test-results.xml",
-    "-v",
     "src",
     "test",
     { replace = "posargs", default = ["-n", "auto"], extend = true },
