@@ -341,7 +341,7 @@ def test_model_factory_valid_models(monkeypatch, model_name, expected_cls):
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(model.pet, "BSplinePETModel", DummyPETModel)
-    monkeypatch.setattr("importlib.import_module", dummy_import_module)
+    monkeypatch.setattr("nifreeze.model.base.import_module", dummy_import_module)
     monkeypatch.setattr(builtins, "__import__", tracking_import)
     model_instance = model.ModelFactory.init(model_name, dataset=DummyDataset(), extra="value")
     assert model_instance.__class__ is expected_cls
