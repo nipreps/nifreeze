@@ -1,8 +1,18 @@
 #!/usr/bin/env bats
 
 setup() {
-  # Load the script without triggering its CLI block
+  # Isolate the test from packages installed in CI or on the host
+  unset PYTHONPATH PYTHONHOME
+  python -m venv "$BATS_TEST_TMPDIR/venv"
+  export VIRTUAL_ENV="$BATS_TEST_TMPDIR/venv"
+  export PATH="$VIRTUAL_ENV/bin:$PATH"
+  export PYTHONNOUSERSITE=1
+
+  # Load the installation functions
   source "$BATS_TEST_DIRNAME/installation.sh"
+
+  # Avoid importing the repository checkout
+  cd "$BATS_TEST_TMPDIR"
 }
 
 @test "install_package installs nifreeze and makes it importable" {
@@ -14,6 +24,9 @@ setup() {
 }
 
 @test "check_install prints nifreeze version" {
+  run install_package
+  [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&2; return 1; }
+
   run check_install
   [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&2; return 1; }
   [ -n "$output" ]
@@ -21,12 +34,9 @@ setup() {
 }
 
 @test "export_ants2path prepends ANTs bin directory to PATH" {
-  local orig_path="$PATH"
   export PATH="/usr/bin:/bin"
 
   export_ants2path
-  local updated_path="$PATH"
 
-  export PATH="$orig_path"
-  [[ "$updated_path" == "/path/to/ants/bin:/usr/bin:/bin" ]]
+  [[ "$PATH" == "/path/to/ants/bin:/usr/bin:/bin" ]]
 }
