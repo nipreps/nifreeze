@@ -50,7 +50,7 @@ jobs:
 
     - name: Install dependencies
       run: |
-        uv pip install --system hatch .[doc,test]
+        uv pip install --system hatch . --group doc --group test
         python -m hatch version | tail -n1
 
     - name: Install bats-core and test doc bash snippets

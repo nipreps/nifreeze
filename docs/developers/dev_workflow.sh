@@ -3,7 +3,7 @@ set -euo pipefail
 
 install_deps() {
 # [dev-installation-start]
-python -m pip install -e .[test,doc,dev]
+python -m pip install -e . --group test --group doc --group dev
 # [dev-installation-end]
 }
 
@@ -11,7 +11,7 @@ build_docs() {
 local repo_dir="${1:-.}"
 # [documentation-build-start]
 cd "$repo_dir"
-pip install -e .[doc]
+python -m pip install -e . --group doc
 python -m hatch version  # This will generate ``src/nifreeze/_version.py``
 python tools/fetch_gallery.py  # The gallery's pages (needs ``gh auth``); placeholders otherwise
 make -C docs/ html
