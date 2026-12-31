@@ -33,10 +33,10 @@ and :attr:`~nifreeze.data.pet.base.PET.total_duration` value data to be
 provided.
 Both these values are computed from the frame start time (``FrameTimesStart`` in
 BIDS terms).
-The :meth:`~nifreeze.data.pet.io.from_nii` function takes a temporal file
+The :meth:`~nifreeze.data.pet.io.from_nii` function takes a timing file
 parameter, which is expected to be a JSON file containing the frame start time.
 Ultimately, the midframe and total duration values are computed by the
-:meth:`~nifreeze.data.pet.utils.compute_temporal_markers` method.
+:meth:`~nifreeze.data.pet.utils.compute_timing_markers` method.
 
 """
 

@@ -295,11 +295,11 @@ def test_petmodel_simulated_correlation_motion_free(request, outdir, n_ctrl, min
     n_timepoints = 30
 
     t = np.linspace(0, 2 * np.pi, n_timepoints, dtype="float32")
-    temporal_basis = np.sin(t) + np.cos(2 * t)
-    temporal_basis -= temporal_basis.min()
+    timing_basis = np.sin(t) + np.cos(2 * t)
+    timing_basis -= timing_basis.min()
 
     dataobj = np.ones(shape + (n_timepoints,), dtype="float32")
-    dataobj = dataobj * temporal_basis  # broadcasting
+    dataobj = dataobj * timing_basis  # broadcasting
     dataobj *= rng.normal(loc=2.0, scale=0.9, size=shape + (1,)).astype("float32")
     dataobj *= rng.normal(loc=1.0, scale=0.1, size=dataobj.shape).astype("float32")
 
@@ -391,7 +391,7 @@ def test_petmodel_simulated_correlation_motion_free_srtm(
     request, outdir, add_noise, scale_factor, lambda_, min_corr, n_ctrl, corr_offset
 ):
     rng = request.node.rng
-    # Same structure as the sinusoid-based test, but using SRTM temporal basis
+    # Same structure as the sinusoid-based test, but using SRTM timing basis
     shape = (2, 2, 2)
     n_timepoints = 30
 
@@ -416,9 +416,9 @@ def test_petmodel_simulated_correlation_motion_free_srtm(
 
     # Build synthetic 4D PET: one voxel following CT
     S0 = np.float32(100.0)
-    temporal_basis = S0 * (CT / CT.max())
+    timing_basis = S0 * (CT / CT.max())
 
-    dataobj = np.ones(shape + (n_timepoints,), dtype="float32") * temporal_basis
+    dataobj = np.ones(shape + (n_timepoints,), dtype="float32") * timing_basis
 
     # PET metadata
     midframe = t.astype("float32")

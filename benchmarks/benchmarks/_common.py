@@ -190,7 +190,7 @@ def write_pet(stem: str, data: np.ndarray, mask: np.ndarray) -> dict:
     Path(f"{stem}.json").write_text(json.dumps({"FrameTimesStart": frame_times.tolist()}))
     return {
         "filename": f"{stem}.nii",
-        "temporal_file": f"{stem}.json",
+        "timing_file": f"{stem}.json",
         "brainmask_file": f"{stem}_mask.nii",
     }
 
