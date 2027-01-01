@@ -100,7 +100,7 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
    estimated.
 
    - ``model``: specifies the model used to generate the registration target
-     for each gradient map (dMRI) or frame (dMRI, PET). For a list of
+     for each gradient map (dMRI) or frame (fMRI, PET). For a list of
      available models, see :doc:`/api/nifreeze.model`.
    - ``strategy``: strategy used to traverse the 4D sequence. The list of
      supported strategies can be found at :doc:`/api/nifreeze.utils.iterators`.
