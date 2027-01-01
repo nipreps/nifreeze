@@ -4,6 +4,7 @@
 .. _FSL: https://fsl.fmrib.ox.ac.uk/fsl/fslwiki/
 .. _ANTs: https://stnava.github.io/ANTs/
 .. _AFNI: https://afni.nimh.nih.gov/
+.. _elastix: https://elastix.dev/
 .. _FreeSurfer: https://surfer.nmr.mgh.harvard.edu/
 .. _DIPY: https://dipy.org/
 .. _asv: https://asv.readthedocs.io/en/latest/
