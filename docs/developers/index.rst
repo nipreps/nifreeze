@@ -17,15 +17,6 @@ Install the appropriate modules:
    :start-after: [dev-installation-start]
    :end-before: [dev-installation-end]
 
-Download data from OSF, OpenNeuro, etc.:
-
-.. code-block:: bash
-
-   download
-
-Typechecking, spellchecking, style, doc
-
-
 Documentation
 -------------
 Documentation sources are found under the ``docs/`` folder, and builds are archived in the `gh-pages <https://github.com/nipreps/nifreeze/tree/gh-pages>`__ branch of the repository.
