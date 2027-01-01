@@ -19,6 +19,7 @@
 
    installation
    usage/index
+   usage/registration
 
 .. toctree::
    :maxdepth: 1

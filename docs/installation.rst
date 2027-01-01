@@ -2,8 +2,6 @@
 
 Installation
 ============
-Make sure all of *nifreeze*' `External Dependencies`_ are installed.
-
 On a functional Python 3.13 (or above) environment with ``pip`` installed,
 *nifreeze* can be installed using the usual ``pip install`` command:
 
@@ -34,12 +32,19 @@ and a test job checks that *nifreeze* still works with them.
 
 External Dependencies
 ---------------------
-*nifreeze* requires ANTs_, which is leveraged through the Nipype_ Python
-interface for registration purposes. There are
-`several ways to install ANTs <https://github.com/ANTsX/ANTs?tab=readme-ov-file#installation>`__.
-Notably, the path to the installed binaries needs to be added to the ``PATH``:
+*nifreeze* can use external software for image registration. The
+``itk-elastix`` Python package, which interfaces with elastix_, is
+installed with *nifreeze*; no separate elastix installation is needed.
+
+ANTs_ is also supported for registration. It is optional and requires a
+separate `installation
+<https://github.com/ANTsX/ANTs?tab=readme-ov-file#installation>`__. To
+use ANTs, add the path to its binaries to ``PATH``:
 
 .. literalinclude:: ./installation.sh
    :language: bash
    :start-after: [export-ants-path-start]
    :end-before: [export-ants-path-end]
+
+See :doc:`/usage/registration` for details on the available backends
+and how to select one.
