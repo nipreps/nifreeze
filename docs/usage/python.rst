@@ -100,8 +100,33 @@ To utilize *NiFreeze* functionalities within your Python module or script, follo
    estimated.
 
    - ``model``: specifies the model used to generate the registration target
-     for each gradient map (dMRI) or frame (fMRI, PET). For a list of
-     available models, see :doc:`/api/nifreeze.model`.
+     for each gradient map (dMRI) or frame (fMRI, PET). You can pass a model
+     name; the estimator then uses :class:`~nifreeze.model.base.ModelFactory`
+     to create the model during ``run()``:
+
+     .. literalinclude:: ./quickstart.py
+        :language: python
+        :start-after: # docs:model-name-start
+        :end-before: # docs:model-name-end
+
+     This is equivalent to creating the model explicitly with the factory and
+     passing the resulting instance to the estimator:
+
+     .. literalinclude:: ./quickstart.py
+        :language: python
+        :start-after: # docs:model-factory-start
+        :end-before: # docs:model-factory-end
+
+     You can also instantiate a model class directly, without using the
+     factory:
+
+     .. literalinclude:: ./quickstart.py
+        :language: python
+        :start-after: # docs:model-instance-start
+        :end-before: # docs:model-instance-end
+
+     For a list of available models, see the :ref:`model overview <models>`.
+
    - ``strategy``: strategy used to traverse the 4D sequence. The list of
      supported strategies can be found at :doc:`/api/nifreeze.utils.iterators`.
    - ``prev``: estimators can be stacked and be run sequentially.

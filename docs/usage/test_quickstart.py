@@ -196,6 +196,40 @@ def test_predict_volume(quickstart):
     assert np.array_equal(quickstart.predict_volume(dataset), np.full((2, 2, 2), 4))
 
 
+def test_estimator_with_model_name(quickstart, monkeypatch, dwi_h5: dmri.DWI):
+    calls = []
+    monkeypatch.setattr(quickstart, "Estimator", lambda **kwargs: calls.append(kwargs))
+
+    quickstart.instantiate_estimator_with_model_name(dwi_h5)
+
+    assert calls == [{"model": "mean", "model_kwargs": {"stat": "mean"}, "strategy": "random"}]
+
+
+@pytest.mark.parametrize(
+    "function_name",
+    ["instantiate_estimator_with_factory", "instantiate_estimator_with_model_instance"],
+)
+def test_estimator_with_model_object(
+    quickstart, monkeypatch, dwi_h5: dmri.DWI, function_name: str
+):
+    from nifreeze.model.base import ExpectationModel
+
+    calls = []
+    monkeypatch.setattr(quickstart, "Estimator", lambda **kwargs: calls.append(kwargs))
+
+    getattr(quickstart, function_name)(dwi_h5)
+
+    assert len(calls) == 1
+    assert calls[0]["strategy"] == "random"
+    model = calls[0]["model"]
+    assert isinstance(model, ExpectationModel)
+
+    mask = np.ones(len(dwi_h5), dtype=bool)
+    mask[0] = False
+    expected = np.mean(dwi_h5[mask][0], axis=0)
+    np.testing.assert_allclose(model.fit_predict(index=0), expected)
+
+
 def test_estimator(quickstart, dwi_h5: dmri.DWI):
     initial_motion = dwi_h5.motion
     assert initial_motion is None
