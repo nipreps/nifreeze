@@ -64,12 +64,18 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """Classes and functions for generalized q-sampling"""
 
+# Defer annotations because Sphinx mocks DIPY types during documentation builds
+from __future__ import annotations
+
 import warnings
 
 import numpy as np
+from dipy.core.gradients import GradientTable
+from dipy.core.sphere import Sphere
 from dipy.core.subdivide_octahedron import create_unit_sphere
 from dipy.reconst.gqi import squared_radial_component
 from dipy.reconst.odf import OdfFit, OdfModel
+from numpy.typing import ArrayLike
 
 DEFAULT_RIDGE = 0.3
 r"""
@@ -97,14 +103,14 @@ scaling factor :math:`\sqrt{6 D \tau}` with :math:`\tau` folded into the b-value
 class GeneralizedQSamplingModel(OdfModel):
     def __init__(
         self,
-        gtab,
+        gtab: GradientTable,
         *,
-        method="standard",
-        sampling_length=1.2,
-        sphere=None,
-        recursion_level=DEFAULT_SPHERE_RECURSION_LEVEL,
-        ridge=DEFAULT_RIDGE,
-    ):
+        method: str = "standard",
+        sampling_length: float = 1.2,
+        sphere: Sphere | None = None,
+        recursion_level: int = DEFAULT_SPHERE_RECURSION_LEVEL,
+        ridge: float = DEFAULT_RIDGE,
+    ) -> None:
         r"""Generalized Q-Sampling Imaging.
 
         Parameters
@@ -123,24 +129,24 @@ class GeneralizedQSamplingModel(OdfModel):
                more faithfully than ``"gqi2"`` (see
                :ref:`gqi-reconstruction-fidelity`). Anyone cross-referencing
                DIPY should note the changed default.
-        sampling_length : float, optional
+        sampling_length : :obj:`float`, optional
             Diffusion sampling length :math:`\sigma` (``lambda`` in Yeh Eq. 9);
             recommended range 1--1.3.
         sphere : :obj:`~dipy.core.sphere.Sphere`, optional
             ODF sampling sphere. When given, ``recursion_level`` is ignored.
-        recursion_level : int, optional
+        recursion_level : :obj:`int`, optional
             Subdivision level of the icosahedral ODF sampling sphere built when
             ``sphere`` is not provided; higher values give a denser sphere.
             Defaults to :data:`DEFAULT_SPHERE_RECURSION_LEVEL`. See
             :ref:`gqi-sphere-density` for the experiment justifying the default
             (past the fidelity knee for both single-shell and grid acquisitions,
             while denser spheres only keep paying off for grid/multi-shell data).
-        ridge : float, optional
+        ridge : :obj:`float`, optional
             Ridge :math:`\lambda` of the signal prediction (see
             :meth:`GeneralizedQSamplingFit.predict`). Defaults to
             :data:`DEFAULT_RIDGE`.
         """
-        OdfModel.__init__(self, gtab)
+        OdfModel.__init__(self, gtab)  # type: ignore[no-untyped-call]
         self.method = method
         self.ridge = ridge
         self.Lambda = sampling_length
@@ -159,12 +165,14 @@ class GeneralizedQSamplingModel(OdfModel):
             method=self.method,
         )
 
-    def fit(self, data, *, mask=None):
+    def fit(
+        self, data: np.ndarray, *, mask: np.ndarray | None = None
+    ) -> "GeneralizedQSamplingFit":
         return GeneralizedQSamplingFit(self, data)
 
 
 class GeneralizedQSamplingFit(OdfFit):
-    def __init__(self, model, data):
+    def __init__(self, model: GeneralizedQSamplingModel, data: np.ndarray) -> None:
         """Store the model and signal data for a fitted voxel (or voxels).
 
         Parameters
@@ -176,9 +184,9 @@ class GeneralizedQSamplingFit(OdfFit):
             ``(n_voxels, n_gradients)`` for a masked volume.
 
         """
-        OdfFit.__init__(self, model, data)
+        OdfFit.__init__(self, model, data)  # type: ignore[no-untyped-call]
 
-    def odf(self, sphere=None):
+    def odf(self, sphere: Sphere | None = None) -> np.ndarray:
         r"""Compute the discrete orientation distribution function (ODF/SDF).
 
         Applies the forward GQI kernel to the fitted signal, implementing the
@@ -204,16 +212,20 @@ class GeneralizedQSamplingFit(OdfFit):
         if sphere is None:
             # ``model.kernel`` is the forward (n_gradients, n_vertices) kernel,
             # applied directly (matching DIPY's ``odf``).
-            return self.data @ self.model.kernel
+            return np.asarray(self.data @ self.model.kernel)
 
-        return self.data @ gqi_kernel(
-            self.model.gtab,
-            self.model.Lambda,
-            sphere,
-            method=self.model.method,
+        return np.asarray(
+            self.data
+            @ gqi_kernel(self.model.gtab, self.model.Lambda, sphere, method=self.model.method)
         )
 
-    def predict(self, gtab, *, S0=None, ridge=None):
+    def predict(
+        self,
+        gtab: GradientTable,
+        *,
+        S0: np.ndarray | None = None,
+        ridge: float | None = None,
+    ) -> np.ndarray:
         r"""Predict the diffusion signal on ``gtab`` from the fitted data.
 
         .. note::
@@ -250,7 +262,7 @@ class GeneralizedQSamplingFit(OdfFit):
             Gradients of the predicted signal.
         S0 : :obj:`~numpy.ndarray`, optional
             Unused.
-        ridge : float, optional
+        ridge : :obj:`float`, optional
             Ridge :math:`\lambda`, in units of :math:`\mathbf{G}`. Defaults to
             the model's ``ridge``.
 
@@ -279,10 +291,12 @@ class GeneralizedQSamplingFit(OdfFit):
         # (n_predicted, n_fitted) weights of the deviations from the shell means
         weights = np.linalg.solve(gram + ridge * np.eye(len(gram)), cross).T
         predicted = data @ weights.T - means @ (members.T @ weights.T) + means[..., nearest]
-        return np.maximum(predicted, 0)
+        return np.asarray(np.maximum(predicted, 0))
 
 
-def gqi_kernel(gtab, param_lambda, sphere, method="standard"):
+def gqi_kernel(
+    gtab: GradientTable, param_lambda: float, sphere: Sphere, method: str = "standard"
+) -> np.ndarray:
     r"""
     Forward GQI kernel, shape ``(n_gradients, n_vertices)``.
 
@@ -292,7 +306,7 @@ def gqi_kernel(gtab, param_lambda, sphere, method="standard"):
     ----------
     gtab : :obj:`~dipy.core.gradients.GradientTable`
         The gradient table for which the kernel is computed.
-    param_lambda : float
+    param_lambda : :obj:`float`
         The GQI sampling length (:math:`\lambda`).
     sphere : :obj:`~dipy.core.sphere.Sphere`
         The sphere whose vertices define the ODF sampling directions.
@@ -314,16 +328,16 @@ def gqi_kernel(gtab, param_lambda, sphere, method="standard"):
 
     if method == "gqi2":
         H = squared_radial_component
-        return np.real(H(np.dot(b_vector, sphere.vertices.T) * param_lambda))
+        return np.asarray(np.real(H(np.dot(b_vector, sphere.vertices.T) * param_lambda)))
     elif method != "standard":
         warnings.warn(
             f'GQI model "{method}" unknown, falling back to "standard".',
             stacklevel=1,
         )
-    return np.real(np.sinc(np.dot(b_vector, sphere.vertices.T) * param_lambda / np.pi))
+    return np.asarray(np.real(np.sinc(np.dot(b_vector, sphere.vertices.T) * param_lambda / np.pi)))
 
 
-def sphere_gram(kernel, other=None):
+def sphere_gram(kernel: np.ndarray, other: np.ndarray | None = None) -> np.ndarray:
     r"""
     Gram matrix of GQI kernels, averaged over the vertices of the sphere.
 
@@ -346,10 +360,10 @@ def sphere_gram(kernel, other=None):
 
     """
     other = kernel if other is None else other
-    return kernel @ other.T / kernel.shape[1]
+    return np.asarray(kernel @ other.T / kernel.shape[1])
 
 
-def shell_bvalues(bvals):
+def shell_bvalues(bvals: ArrayLike) -> np.ndarray:
     """
     The b-value of each volume's shell: its b-value rounded to :data:`SHELL_DECIMALS`.
 
@@ -359,4 +373,4 @@ def shell_bvalues(bvals):
     array([   0., 1000., 1000., 2000., 3000.])
 
     """
-    return np.round(np.asarray(bvals, dtype=float), SHELL_DECIMALS)
+    return np.asarray(np.round(np.asarray(bvals, dtype=float), SHELL_DECIMALS))

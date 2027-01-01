@@ -21,10 +21,13 @@
 #     https://www.nipreps.org/community/licensing/
 #
 
+import re
+
 import numpy as np
+import pytest
 
 from nifreeze.data.base import BaseDataset
-from nifreeze.estimator import Estimator
+from nifreeze.estimator import MISSING_PREDICTION_ERROR_MSG, Estimator
 from nifreeze.model.base import BaseModel
 from nifreeze.utils import iterators
 
@@ -117,3 +120,26 @@ def test_estimator_init_model_string(request, monkeypatch):
     est.run(_dataset)
     assert isinstance(est._model, str)
     assert est._model == model_name
+
+
+@pytest.mark.parametrize("index", [0, 3, 6])
+def test_estimator_rejects_missing_prediction(request, monkeypatch, index):
+    dataset = DummyDataset(rng=request.node.rng)
+    model = DummyInsiderModel(dataset=dataset)
+    registration_calls = []
+
+    def registration(*args, **kwargs):
+        registration_calls.append((args, kwargs))
+
+    monkeypatch.setattr(DummyInsiderModel, "fit_predict", lambda self, *args, **kwargs: None)
+    monkeypatch.setattr(iterators, "random_iterator", lambda **kwargs: iter([index]))
+    monkeypatch.setattr(
+        "nifreeze.estimator.RegistrationFactory.init",
+        lambda *args, **kwargs: registration,
+    )
+
+    message = MISSING_PREDICTION_ERROR_MSG.format(index=index)
+    with pytest.raises(RuntimeError, match=re.escape(message)):
+        Estimator(model=model).run(dataset, instant_update=False)
+
+    assert not registration_calls

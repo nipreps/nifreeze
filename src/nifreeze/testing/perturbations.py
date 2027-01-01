@@ -120,7 +120,9 @@ def mask_centroid(dataset: Any, mask: np.ndarray | None = None) -> np.ndarray:
     """
     mask = _resolve_mask(dataset, mask)
     ijk = np.argwhere(mask).mean(axis=0)
-    return nb.affines.apply_affine(dataset.affine, ijk)
+    return np.asarray(
+        nb.affines.apply_affine(dataset.affine, ijk)  # type: ignore[no-untyped-call]
+    )
 
 
 def perturbation_plan(
@@ -289,7 +291,7 @@ def eddy_distortion(
     mask = _resolve_mask(dataset, mask)
     affine = np.asarray(dataset.affine, dtype=float)
     frame = affine[:3, :3] / np.linalg.norm(affine[:3, :3], axis=0)
-    points = nb.affines.apply_affine(affine, np.argwhere(mask)).T
+    points = nb.affines.apply_affine(affine, np.argwhere(mask)).T  # type: ignore[no-untyped-call]
     center = points.mean(axis=1)
     radius = np.abs(frame.T @ (points - center[:, np.newaxis])).max(axis=1)
 
@@ -380,5 +382,5 @@ def _displace(
     to_voxels = np.linalg.inv(dataset.affine)
     coordinates = to_voxels[:3, :3] @ points + to_voxels[:3, 3:]
     volume = np.asarray(dataset.dataobj[index], dtype=np.float32)
-    resampled = map_coordinates(volume, coordinates, order=order)  # type: ignore[call-overload]
-    return (resampled * jacobian).reshape(shape).astype(np.float32)
+    resampled = map_coordinates(volume, coordinates, order=order)
+    return np.asarray((resampled * jacobian).reshape(shape).astype(np.float32))

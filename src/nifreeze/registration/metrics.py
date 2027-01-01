@@ -105,7 +105,7 @@ def inside_buffer(index: np.ndarray, shape: Sequence[int]) -> np.ndarray:
 
     """
     size = _size(shape)
-    return np.all((index >= -0.5) & (index < size - 0.5), axis=0)
+    return np.asarray(np.all((index >= -0.5) & (index < size - 0.5), axis=0))
 
 
 def _interpolate(

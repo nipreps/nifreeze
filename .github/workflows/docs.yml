@@ -6,17 +6,16 @@ on:
   push:
     branches: ['main']
     tags: ['*']
-  # Redeploy when the prediction gallery publishes new pages
-  workflow_run:
-    workflows: ['Prediction gallery']
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       dry-run:
         description: 'Assemble the site from gh-pages without pushing it'
         type: boolean
         default: false
+      gallery-run-id:
+        description: 'Prediction gallery run whose pages should be deployed'
+        type: string
+        default: ''
 
 defaults:
   run:
@@ -33,41 +32,49 @@ permissions:
 
 jobs:
   build:
-    # Gallery runs redeploy when they succeed on main and were triggered by a push
-    # or a manual dispatch; scheduled gallery runs are a check and do not publish.
-    if: >-
-      github.event_name != 'workflow_run' || (
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_repository.full_name == github.repository &&
-        (github.event.workflow_run.event == 'push' ||
-         github.event.workflow_run.event == 'workflow_dispatch')
-      )
     runs-on: ubuntu-latest
 
     steps:
     # The version needs the commits and tags, not their files (#680)
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        persist-credentials: false
         fetch-depth: 0
         filter: blob:none
 
-    - uses: actions/setup-python@v7
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: '3.13'
 
-    - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     - name: Install dependencies
       run: |
-        uv pip install --system hatch .[doc]
+        uv pip install --system hatch . --group doc --group test
         python -m hatch version | tail -n1
+
+    - name: Install bats-core and test doc bash snippets
+      run: |
+        sudo apt-get update -y
+        sudo apt-get install -y --no-install-recommends bats
+        bats docs/test_installation.bats
+        bats docs/developers/test_dev_workflow.bats
+
+    - name: Run tests in the docs
+      run: |
+        # SWIG-generated ITK bindings can segfault if these deprecation
+        # warnings are converted to errors during import.
+          pytest -W error \
+          -W 'ignore:builtin type SwigPyPacked has no __module__ attribute:DeprecationWarning' \
+          -W 'ignore:builtin type SwigPyObject has no __module__ attribute:DeprecationWarning' \
+          -W 'ignore:builtin type swigvarlink has no __module__ attribute:DeprecationWarning' \
+          -n auto docs
 
     # The citation (TeX, biber, R and cffr, about 3 minutes) changes only with
     # CITATION.cff or its script
     - name: Restore the citation
       id: citation
-      uses: actions/cache@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           docs/_static/citation.bib
@@ -86,11 +93,11 @@ jobs:
 
     - name: Set up R to extract citation metadata
       if: steps.citation.outputs.cache-hit != 'true'
-      uses: r-lib/actions/setup-r@v2
+      uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
 
     - name: Install cffr and its dependencies
       if: steps.citation.outputs.cache-hit != 'true'
-      uses: r-lib/actions/setup-r-dependencies@v2
+      uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
       with:
         packages: cffr
 
@@ -98,10 +105,19 @@ jobs:
       if: steps.citation.outputs.cache-hit != 'true'
       run: .github/scripts/generate_citation_artifact.sh
 
+    - name: Save the citation
+      if: steps.citation.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          docs/_static/citation.bib
+          docs/_static/citation.txt
+        key: citation-${{ hashFiles('CITATION.cff', '.github/scripts/generate_citation_artifact.sh') }}
+
     - name: Fetch the prediction gallery
       env:
         GH_TOKEN: ${{ github.token }}
-        GALLERY_RUN_ID: ${{ github.event.workflow_run.id }}
+        GALLERY_RUN_ID: ${{ inputs.gallery-run-id }}
       # Pull requests show placeholders when the published pages are gone (expired artifacts)
       run: |
         if [[ -n "$GALLERY_RUN_ID" ]]; then
@@ -115,13 +131,51 @@ jobs:
         fi
         python tools/fetch_gallery.py "${ARGS[@]}"
 
-    # The GEM page's animation of the corrections (21 MB) is kept on GIN;
-    # without it, the page links to it
+    # The GEM page's animation of the corrections (21 MB) is kept on GIN, which refuses
+    # anonymous HTTPS from GitHub's runners at times (HTTP 403). Runs on nipreps/nifreeze
+    # read it over SSH with the read-only GIN_SSH_KEY; pull requests from forks get no
+    # secrets and try HTTPS. Failing GIN, the copy the site already has is used, so that
+    # a deploy keeps it; without any, the page links to GIN.
     - name: Fetch the corrections animation
+      env:
+        GIN_SSH_KEY: ${{ secrets.GIN_SSH_KEY }}
+        GIN_HOST_KEY: >-
+          gin.g-node.org ssh-ed25519
+          AAAAC3NzaC1lZDI1NTE5AAAAIPaM8/WkCBR2wIcGgVgDzmA37qKGp+c+6zjlFSS14EVZ
+        ANIMATION: docs/corrections-phantom.svg
+        TARGET: docs/_static/gem/corrections-phantom.svg
+        DEPLOYED: https://www.nipreps.org/nifreeze/main/_static/gem/corrections-phantom.svg
       run: |
-        curl -fsSL --retry 3 -o docs/_static/gem/corrections-phantom.svg \
-          https://gin.g-node.org/nipreps-data/tests-nifreeze/raw/master/docs/corrections-phantom.svg \
-          || echo "::warning::The corrections animation could not be fetched from GIN"
+        retry() {
+          for attempt in 1 2 3; do
+            "$@" && [[ "$( head -c 200 "$TARGET" )" == *"<svg"* ]] && return 0
+            if (( attempt < 3 )); then sleep $(( attempt * 20 )); fi
+          done
+          rm -f "$TARGET"
+          return 1
+        }
+        over_ssh() {
+          git archive --remote=git@gin.g-node.org:/nipreps-data/tests-nifreeze.git \
+            master "$ANIMATION" | tar -xO "$ANIMATION" > "$TARGET"
+        }
+        if [[ -n "${GIN_SSH_KEY}" ]]; then
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${GIN_SSH_KEY}" > ~/.ssh/gin
+          chmod 600 ~/.ssh/gin
+          echo "${GIN_HOST_KEY}" >> ~/.ssh/known_hosts
+          printf 'Host gin.g-node.org\n  User git\n  IdentityFile ~/.ssh/gin\n  IdentitiesOnly yes\n  BatchMode yes\n' \
+            >> ~/.ssh/config
+          retry over_ssh && exit 0
+          echo "::warning title=Animation::GIN refused the animation over SSH"
+        fi
+        retry curl -fsSL -o "$TARGET" \
+          "https://gin.g-node.org/nipreps-data/tests-nifreeze/raw/master/$ANIMATION" && exit 0
+        if retry curl -fsSL -o "$TARGET" "$DEPLOYED"; then
+          echo "::warning title=Animation::GIN refused the animation; the site's copy is used"
+          exit 0
+        fi
+        echo "::warning title=Animation::The animation could not be fetched; the page links to GIN"
 
     - name: Build docs
       run: |
@@ -130,7 +184,7 @@ jobs:
 
     - name: Upload the HTML
       id: upload
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: docs-html
         path: ~/docs/html
@@ -158,23 +212,25 @@ jobs:
 
     steps:
     # The deploy script and the version menu; gh-pages goes into a worktree of this clone
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: true
 
-    - uses: actions/setup-python@v7
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: '3.13'
 
     - name: Install packaging
       run: pip install packaging
 
-    - uses: actions/download-artifact@v8
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: docs-html
         path: ${{ runner.temp }}/html
 
     - name: Place the build into gh-pages
       id: deploy
-      uses: ./.github/actions/gh-pages-deploy
+      uses: $/.github/actions/gh-pages-deploy
       with:
         dry-run: ${{ env.DRY_RUN }}
         message: >-

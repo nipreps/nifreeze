@@ -92,7 +92,7 @@ def test_nifreeze_call(monkeypatch, initial_argv0, expect_rewrite):
     """
     orig_modules = sys.modules.copy()
 
-    recorder = {"called": False, "argv": None}
+    recorder: dict[str, object] = {"called": False, "argv": None}
 
     # Remove any pre-existing nifreeze-related modules to avoid runpy's warning:
     # runpy warns when it finds nifreeze.__main__ in sys.modules after the package

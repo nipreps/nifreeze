@@ -25,15 +25,18 @@
 import os
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import nibabel as nb
 import numpy as np
 import pytest
 
 try:
-    import resource  # POSIX only
+    import resource as _resource  # POSIX only
 except ImportError:  # pragma: no cover - Windows
-    resource = None  # type: ignore[assignment]
+    resource: ModuleType | None = None
+else:
+    resource = _resource
 
 
 def peak_rss_mb(fn, *args, **kwargs) -> float:

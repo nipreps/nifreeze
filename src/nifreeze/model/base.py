@@ -23,9 +23,12 @@
 """Base infrastructure for nifreeze's models."""
 
 from abc import ABC, ABCMeta, abstractmethod
+from typing import Any, Protocol
 from warnings import warn
 
 import numpy as np
+
+from nifreeze.data.base import BaseDataset
 
 MASK_ABSENCE_WARN_MSG = (
     "No mask provided; consider using a mask to avoid issues in model optimization."
@@ -43,6 +46,29 @@ SINGLE_FIT_CANARY_MSG = (
 """Single-fit canary warning message."""
 
 
+class FittingModel(Protocol):
+    """Interface for external models passed to the fitting helper.
+
+    These models are distinct from NiFreeze's ``BaseModel``: they expose ``fit`` rather
+    than ``fit_predict``.
+    """
+
+    def fit(self, data: np.ndarray, **kwargs: Any) -> Any:
+        """Fit the model to data and return the fitted object."""
+        ...
+
+
+class PredictingModel(Protocol):
+    """Interface for fitted external models passed to the prediction helper.
+
+    These objects expose ``predict`` rather than NiFreeze's ``fit_predict``.
+    """
+
+    def predict(self, **kwargs: Any) -> Any:
+        """Predict using the supplied model-specific arguments."""
+        ...
+
+
 class SingleFitCanaryWarning(UserWarning):
     """Single-fit for this model only makes sense as a self-consistency canary."""
 
@@ -51,7 +77,7 @@ class ModelFactory:
     """A factory for instantiating data models."""
 
     @staticmethod
-    def init(model: str | None = None, **kwargs):
+    def init(model: str | None = None, **kwargs: Any) -> "BaseModel":
         """
         Instantiate a diffusion model.
 
@@ -112,7 +138,8 @@ class ModelFactory:
 
             thismod = import_module("nifreeze.model.dmri")
             Model = getattr(thismod, f"{model.upper()}Model")
-            return Model(kwargs.pop("dataset"), **kwargs)
+            instance: BaseModel = Model(kwargs.pop("dataset"), **kwargs)
+            return instance
 
         raise NotImplementedError(UNSUPPORTED_MODEL_ERROR_MSG.format(model=model))
 
@@ -144,9 +171,9 @@ class BaseModel(ABC):
         ),
     }
 
-    def __init__(self, dataset, **kwargs):
-        """Base initialization."""
+    _locked_fit: np.ndarray | bool | None
 
+    def __init__(self, dataset: BaseDataset[Any], **kwargs: Any) -> None:
         self._locked_fit = None
         self._dataset = dataset
         # Warn if mask not present
@@ -154,7 +181,7 @@ class BaseModel(ABC):
             warn(MASK_ABSENCE_WARN_MSG, stacklevel=2)
 
     @abstractmethod
-    def fit_predict(self, index: int | None = None, **kwargs) -> np.ndarray | None:
+    def fit_predict(self, index: int | None = None, **kwargs: Any) -> np.ndarray | None:
         """
         Fit and predict the indicated index of the dataset (abstract signature).
 
@@ -194,7 +221,7 @@ class BaseModel(ABC):
         """
         return None
 
-    def set_dataset(self, dataset) -> None:
+    def set_dataset(self, dataset: BaseDataset[Any]) -> None:
         """
         Read another version of the same volumes, such as the realigned view.
 
@@ -221,9 +248,9 @@ class BaseModel(ABC):
 class TrivialModel(BaseModel):
     """A trivial model that returns a given map always."""
 
-    def __init__(self, dataset, predicted=None, **kwargs):
-        """Implement object initialization."""
-
+    def __init__(
+        self, dataset: BaseDataset[Any], predicted: np.ndarray | None = None, **kwargs: Any
+    ) -> None:
         super().__init__(dataset, **kwargs)
         self._locked_fit = (
             predicted
@@ -235,11 +262,13 @@ class TrivialModel(BaseModel):
         if self._locked_fit is None:
             raise TypeError(PREDICTED_MAP_ERROR_MSG)
 
-    def fit_predict(self, *_, **kwargs) -> np.ndarray | None:
+    def fit_predict(self, *_: Any, **kwargs: Any) -> np.ndarray | None:
         """Return the reference map."""
 
         # No need to check fit (if not fitted, has raised already)
-        return self._locked_fit
+        if isinstance(self._locked_fit, np.ndarray):
+            return self._locked_fit
+        return None
 
 
 class ExpectationModel(BaseModel):
@@ -247,12 +276,11 @@ class ExpectationModel(BaseModel):
 
     __slots__ = ("_stat",)
 
-    def __init__(self, dataset, stat="median", **kwargs):
-        """Initialize a new model."""
+    def __init__(self, dataset: BaseDataset[Any], stat: str = "median", **kwargs: Any) -> None:
         super().__init__(dataset, **kwargs)
         self._stat = stat
 
-    def fit_predict(self, index: int | None = None, **kwargs) -> np.ndarray:
+    def fit_predict(self, index: int | None = None, **kwargs: Any) -> np.ndarray:
         """
         Return the expectation map.
 
@@ -264,7 +292,7 @@ class ExpectationModel(BaseModel):
         """
 
         if self._locked_fit is not None:
-            return self._locked_fit
+            return np.asarray(self._locked_fit)
 
         # Select the summary statistic
         avg_func = getattr(np, kwargs.pop("stat", self._stat))
@@ -275,7 +303,7 @@ class ExpectationModel(BaseModel):
         if index is not None:
             index_mask[index] = False
             # Calculate the average
-            return avg_func(self._dataset[index_mask][0], axis=0)
+            return np.asarray(avg_func(self._dataset[index_mask][0], axis=0))
 
         self._locked_fit = avg_func(self._dataset[index_mask][0], axis=0)
-        return self._locked_fit
+        return np.asarray(self._locked_fit)

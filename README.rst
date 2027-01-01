@@ -32,6 +32,10 @@ and eddy-current-derived distortion estimation in dMRI.
    :target: https://scientific-python.org/specs/spec-0000/
    :alt: SPEC 0: Minimum Supported Dependencies
 
+.. image:: https://github.com/nipreps/nifreeze/actions/workflows/sp-review.yml/badge.svg
+   :target: https://github.com/nipreps/nifreeze/actions/workflows/sp-review.yml
+   :alt: Scientific Python Review
+
 .. image:: https://github.com/nipreps/nifreeze/actions/workflows/citation.yml/badge.svg
    :target: https://github.com/nipreps/nifreeze/actions/workflows/citation.yml
    :alt: Citation

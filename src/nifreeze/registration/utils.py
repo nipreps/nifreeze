@@ -71,7 +71,7 @@ def displacements_within_mask(
     # Mask data as boolean (True for voxels inside the mask)
     maskdata = np.asanyarray(mask_img.dataobj) > 0
     # Convert voxel coordinates to world coordinates using affine transform
-    xyz = nb.affines.apply_affine(
+    xyz = nb.affines.apply_affine(  # type: ignore[no-untyped-call]
         mask_img.affine,
         np.argwhere(maskdata),
     )
@@ -80,7 +80,7 @@ def displacements_within_mask(
 
     # Compute the difference (displacement) between the test and reference transformations
     diffs = targets - xyz if reference_xfm is None else targets - reference_xfm.map(xyz)
-    return np.linalg.norm(diffs, axis=-1)
+    return np.asarray(np.linalg.norm(diffs, axis=-1))
 
 
 def compute_fd_from_transform(
@@ -110,11 +110,11 @@ def compute_fd_from_transform(
     # Compute the center of the image in voxel space
     center_ijk = 0.5 * (np.array(img.shape[:3]) - 1)
     # Convert to world coordinates
-    center_xyz = nb.affines.apply_affine(affine, center_ijk)
+    center_xyz = nb.affines.apply_affine(affine, center_ijk)  # type: ignore[no-untyped-call]
     # Generate coordinates of points at radius distance from center
     fd_coords = np.array(list(product(*((radius, -radius),) * 3))) + center_xyz
     # Compute the average displacement from the test transformation
-    return np.mean(np.linalg.norm(test_xfm.map(fd_coords) - fd_coords, axis=-1))
+    return float(np.mean(np.linalg.norm(test_xfm.map(fd_coords) - fd_coords, axis=-1)))
 
 
 def compute_fd_from_motion(motion_parameters: np.ndarray, radius: float = RADIUS) -> np.ndarray:
@@ -150,7 +150,7 @@ def compute_fd_from_motion(motion_parameters: np.ndarray, radius: float = RADIUS
     rotation_displacement = d_rotations * radius
 
     # Compute FD as sum of absolute differences
-    return np.sum(np.abs(d_translations) + np.abs(rotation_displacement), axis=1)
+    return np.asarray(np.sum(np.abs(d_translations) + np.abs(rotation_displacement), axis=1))
 
 
 def extract_motion_parameters(affine: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -201,7 +201,7 @@ def phase_encoding_vector(phase_encoding: str, affine: np.ndarray) -> np.ndarray
     """
     column = np.asarray(affine, dtype=float)[:3, "ijk".index(phase_encoding[0])]
     sign = -1.0 if phase_encoding.endswith("-") else 1.0
-    return sign * column / np.linalg.norm(column) + 0.0  # no negative zeros
+    return np.asarray(sign * column / np.linalg.norm(column) + 0.0)  # no negative zeros
 
 
 def split_phase_encoding(

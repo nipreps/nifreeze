@@ -45,8 +45,8 @@ def plot_bland_altman(
     data1: np.ndarray,
     data2: np.ndarray,
     ci: float = 0.95,
-    salient_data: dict | None = None,
-    figsize: tuple | None = (15, 10),
+    salient_data: dict[str, np.ndarray | str] | None = None,
+    figsize: tuple[float, float] | None = (15, 10),
 ) -> Figure:
     """Create a Bland-Altman plot.
 

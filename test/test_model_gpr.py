@@ -340,7 +340,7 @@ def test_kernel(repodata, covariance):
 def test_unknown_optimizer():
     # Create a GPR with an optimizer string that is not supported
     optimizer = "bad-optimizer"
-    gp = gpr.DiffusionGPR(optimizer=optimizer)  # type: ignore
+    gp = gpr.DiffusionGPR(optimizer=optimizer)  # type: ignore[arg-type]
 
     # A minimal objective function (will not be called by this test path)
     def obj_func(theta, eval_gradient):
@@ -354,6 +354,29 @@ def test_unknown_optimizer():
         ValueError, match=gpr.UNKNOWN_OPTIMIZER_ERROR_MSG.format(optimizer=optimizer)
     ):
         gp._constrained_optimization(obj_func, initial_theta, bounds)
+
+
+@pytest.mark.parametrize(
+    ("optimizer", "eval_gradient"),
+    [("CG", True), ("CG", False), ("Nelder-Mead", True), ("Nelder-Mead", False)],
+)
+@pytest.mark.filterwarnings("ignore:Method CG cannot handle bounds:RuntimeWarning")
+def test_configured_optimizer_gradient_modes(optimizer, eval_gradient):
+    gradient_modes = []
+
+    def objective(theta, with_gradient):
+        gradient_modes.append(with_gradient)
+        value = float(np.sum((theta - 0.5) ** 2))
+        return (value, 2 * (theta - 0.5)) if with_gradient else value
+
+    gp = gpr.DiffusionGPR(
+        optimizer=optimizer, eval_gradient=eval_gradient, maxiter=200, disp=False
+    )
+    theta, value = gp._constrained_optimization(objective, np.array([0.0]), [(0.0, 1.0)])
+
+    assert gradient_modes and all(mode == gp.eval_gradient for mode in gradient_modes)
+    np.testing.assert_allclose(theta, [0.5], atol=1e-3)
+    assert value < 1e-6
 
 
 @pytest.mark.parametrize(

@@ -137,7 +137,7 @@ def lovo_smoother(
         np.fill_diagonal(smoother, 0.0)
     if shells is not None:
         smoother = _shell_means(smoother, np.asarray(shells, dtype=float))
-    return smoother
+    return np.asarray(smoother)
 
 
 def _shell_means(smoother: np.ndarray, shells: np.ndarray) -> np.ndarray:
@@ -166,7 +166,7 @@ def _shell_means(smoother: np.ndarray, shells: np.ndarray) -> np.ndarray:
     own[rows, target] = 1.0 / counts[rows, target]
     smoother = smoother + (own - shares) @ members.T
     np.fill_diagonal(smoother, 0.0)
-    return smoother
+    return np.asarray(smoother)
 
 
 def lovo_error(smoother: np.ndarray, signals: np.ndarray) -> float:
@@ -291,7 +291,7 @@ def fit_pooled_hyperparameters(
             return 1e25, np.zeros_like(theta)
         return -lml * scale, -np.sum(gradients, axis=0) * scale
 
-    result = minimize(  # type: ignore[call-overload]
+    result = minimize(
         objective,
         kernel.theta,
         jac=True,
@@ -299,7 +299,8 @@ def fit_pooled_hyperparameters(
         bounds=kernel.bounds,
         options={"maxiter": maxiter, "gtol": LBFGS_DEFAULT_GTOL * scale},
     )
-    return kernel.clone_with_theta(result.x)
+    fitted_kernel: Kernel = kernel.clone_with_theta(result.x)
+    return fitted_kernel
 
 
 def _hyperparameter_names(kernel: Kernel) -> list[str]:
@@ -393,7 +394,10 @@ def kernel_with_hyperparameters(kernel: Kernel, values: Mapping[str, float]) -> 
         raise ValueError(
             f"Hyperparameters {sorted(values)} do not match the kernel's {sorted(names)}."
         )
-    return kernel.clone_with_theta(np.log([float(values[name]) for name in names]))
+    configured_kernel: Kernel = kernel.clone_with_theta(
+        np.log([float(values[name]) for name in names])
+    )
+    return configured_kernel
 
 
 def masked_signal_matrix(dataset: Any, mask: np.ndarray, dtype: Any = np.float32) -> np.ndarray:
@@ -446,7 +450,7 @@ class ClosedFormLOVOMixin:
     # Provided by the model classes this mixin is combined with
     _dataset: Any
     _data_mask: np.ndarray
-    _locked_fit: bool | None
+    _locked_fit: np.ndarray | bool | None
 
     def __init__(
         self,

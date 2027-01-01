@@ -35,7 +35,10 @@ def test_identify_spikes():
     fd = rng.normal(0, 5, n_samples)
     threshold = 2.0
 
-    expected_indices = np.asarray([5, 57, 85, 100, 127, 180, 191, 202, 335, 393, 409])
+    expected_indices = np.asarray(
+        [5, 57, 85, 100, 127, 180, 191, 202, 335, 393, 409],
+        dtype=np.intp,
+    )
     expected_mask = np.zeros(n_samples, dtype=bool)
     expected_mask[expected_indices] = True
 

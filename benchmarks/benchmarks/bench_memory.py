@@ -37,7 +37,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
-from asv_runner.benchmarks.mark import skip_benchmark_if  # type: ignore
+from asv_runner.benchmarks.mark import skip_benchmark_if  # type: ignore[import-not-found]
 
 from nifreeze.data import load
 from nifreeze.data.base import BaseDataset

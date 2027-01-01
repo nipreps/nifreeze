@@ -7,7 +7,7 @@ import weakref
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import mkdtemp
-from typing import Iterator, Literal
+from typing import TYPE_CHECKING, Any, Iterator, Literal, Sequence, Unpack
 from uuid import uuid4
 
 import attrs
@@ -16,6 +16,10 @@ import nibabel as nb
 import nitransforms as nt
 import numpy as np
 import numpy.typing as npt
+
+if TYPE_CHECKING:
+    # BaseDataset is only needed for annotations; importing it at runtime causes a cycle
+    from nifreeze.data.base import BaseDataset
 
 _NATIVE_BYTEORDER = "<" if sys.byteorder == "little" else ">"
 
@@ -48,7 +52,7 @@ def save_dataobj_volume_major(
     root: h5py.Group,
     dataobj: np.ndarray,
     compression: str | None = None,
-    compression_opts=None,
+    compression_opts: int | Sequence[int | str] | None = None,
 ) -> None:
     """Write a 4D ``(N, X, Y, Z)`` ``dataobj`` volume-major, one volume at a time.
 
@@ -139,7 +143,7 @@ class _VolumeCache:
     def __enter__(self) -> _VolumeCache:
         return self
 
-    def __exit__(self, exc_type, *_) -> None:
+    def __exit__(self, exc_type: type[BaseException] | None, *_: Any) -> None:
         # On success the file stays for ``open_memmap``; on failure nothing is left.
         if exc_type is not None:
             self._file.close()
@@ -247,9 +251,9 @@ def stream_select_volumes(
 
 def save_nfhdf5_fields(
     root: h5py.Group,
-    dataset,
+    dataset: BaseDataset[Unpack[tuple[Any, ...]]],
     compression: str | None = None,
-    compression_opts=None,
+    compression_opts: int | Sequence[int | str] | None = None,
 ) -> None:
     """Write a dataset's public attrs fields into the ``/0`` group.
 
@@ -273,7 +277,9 @@ def save_nfhdf5_fields(
             )
 
 
-def load_nfhdf5_fields(filename: Path | str, lazy_keys: tuple[str, ...] = ("dataobj",)) -> dict:
+def load_nfhdf5_fields(
+    filename: Path | str, lazy_keys: tuple[str, ...] = ("dataobj",)
+) -> dict[str, Any]:
     """Read the ``/0`` group of an nfHDF5 file into a field dict.
 
     ``dataobj`` (named in ``lazy_keys``) is returned as a lazy, per-volume-local
@@ -315,7 +321,9 @@ def replace_on_success(filename: Path | str) -> Iterator[Path]:
         tmp.unlink(missing_ok=True)
 
 
-def apply_affines(nii, em_affines, output_filename=None) -> nb.nifti1.Nifti1Image:
+def apply_affines(
+    nii: nb.nifti1.Nifti1Image, em_affines: np.ndarray, output_filename: Path | str | None = None
+) -> nb.nifti1.Nifti1Image:
     """
     Apply affines to supplied nii data
 
@@ -336,7 +344,7 @@ def apply_affines(nii, em_affines, output_filename=None) -> nb.nifti1.Nifti1Imag
     """
     transformed_nii = np.zeros_like(np.asanyarray(nii.dataobj))
 
-    for ii, bvecnii in enumerate(nb.four_to_three(nii)):
+    for ii, bvecnii in enumerate(nb.four_to_three(nii)):  # type: ignore[no-untyped-call]
         xfms = nt.linear.Affine(em_affines[ii])
         transformed_nii[..., ii] = np.asanyarray(
             nt.resampling.apply(~xfms, bvecnii, reference=nii).dataobj

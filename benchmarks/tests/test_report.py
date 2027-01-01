@@ -80,12 +80,12 @@ def write_results(tmp_path, benchmarks, base, target):
             continue
         data = {
             "commit_hash": commit,
-            "env_name": "virtualenv-py3.12",
+            "env_name": "virtualenv-py3.13",
             "result_columns": COLUMNS,
             "results": rows,
             "version": 2,
         }
-        (results / "gha" / f"{commit[:8]}-virtualenv-py3.12.json").write_text(json.dumps(data))
+        (results / "gha" / f"{commit[:8]}-virtualenv-py3.13.json").write_text(json.dumps(data))
     return results
 
 

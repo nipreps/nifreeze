@@ -30,6 +30,7 @@ from typing import Any
 import attrs
 import h5py
 import numpy as np
+import numpy.typing as npt
 from typing_extensions import Self
 
 from nifreeze.data.base import NFHDF5_VERSION, BaseDataset, _cmp, _data_repr, _has_ndim
@@ -66,7 +67,7 @@ SCALAR_ATTRIBUTE_ERROR_MSG = (
 """PET initialization scalar attribute object error message."""
 
 
-def format_scalar_like(value: Any, attr: attrs.Attribute) -> float:
+def format_scalar_like(value: Any, attr: attrs.Attribute[float]) -> float:
     """Convert ``value`` to a scalar.
 
     Accepts:
@@ -105,11 +106,11 @@ def format_scalar_like(value: Any, attr: attrs.Attribute) -> float:
         raise ValueError(SCALAR_ATTRIBUTE_ERROR_MSG.format(attribute=attr.name))
 
     # Numpy scalar (np.generic) or numpy 0-d array
-    if np is not None and isinstance(value, np.generic):
+    if isinstance(value, np.generic):
         return float(value.item())
 
     # Numpy ndarray (ndarray)
-    if np is not None and isinstance(value, np.ndarray):
+    if isinstance(value, np.ndarray):
         if value.size != 1:
             raise ValueError(SCALAR_ATTRIBUTE_ERROR_MSG.format(attribute=attr.name))
         return float(value.ravel()[0])
@@ -135,7 +136,7 @@ def format_scalar_like(value: Any, attr: attrs.Attribute) -> float:
     raise TypeError(f"Cannot convert {type(value)!r} to float")
 
 
-def format_array_like(value: Any, attr: attrs.Attribute) -> np.ndarray:
+def format_array_like(value: Any, attr: attrs.Attribute[np.ndarray]) -> np.ndarray:
     """Convert ``value`` to a :obj:`~numpy.ndarray`.
 
     This function is intended for use as an attrs-style formatter.
@@ -172,7 +173,7 @@ def format_array_like(value: Any, attr: attrs.Attribute) -> np.ndarray:
     return formatted
 
 
-def validate_1d_array(inst: PET, attr: attrs.Attribute, value: Any) -> None:
+def validate_1d_array(inst: PET, attr: attrs.Attribute[np.ndarray], value: Any) -> None:
     """Strict validator to ensure an attribute is a 1D NumPy array.
 
     Enforces that ``value`` has exactly one dimension (``value.ndim == 1``).
@@ -206,14 +207,14 @@ class PET(BaseDataset[np.ndarray]):
         default=None,
         repr=_data_repr,
         eq=attrs.cmp_using(eq=_cmp),
-        converter=attrs.Converter(format_array_like, takes_field=True),  # type: ignore
+        converter=attrs.Converter(format_array_like, takes_field=True),  # type: ignore[misc]
         validator=validate_1d_array,
     )
     """A (N,) numpy array specifying the midpoint timing of each sample or frame."""
     total_duration: float = attrs.field(
         default=None,
         repr=True,
-        converter=attrs.Converter(format_scalar_like, takes_field=True),  # type: ignore
+        converter=attrs.Converter(format_scalar_like, takes_field=True),  # type: ignore[assignment, misc]
         validator=attrs.validators.optional(attrs.validators.instance_of(float)),
     )
     """A float representing the total duration of the dataset."""
@@ -252,12 +253,14 @@ class PET(BaseDataset[np.ndarray]):
                 )
             )
 
-    def _getextra(self, idx: int | slice | tuple | np.ndarray) -> tuple[np.ndarray]:
+    def _getextra(
+        self, idx: int | slice | tuple[int, ...] | npt.NDArray[np.integer[Any] | np.bool_]
+    ) -> tuple[np.ndarray]:
         return (self.midframe[idx],)
 
     # For the sake of the docstring
     def __getitem__(
-        self, idx: int | slice | tuple | np.ndarray
+        self, idx: int | slice | tuple[int, ...] | npt.NDArray[np.integer[Any] | np.bool_]
     ) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
         """
         Returns volume(s) and corresponding affine(s) and timing(s) through fancy indexing.

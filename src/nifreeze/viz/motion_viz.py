@@ -69,7 +69,7 @@ def _extract_slice(img_data: np.ndarray, orientation: str, slice_idx: int) -> np
 
 def plot_framewise_displacement(
     fd: pd.DataFrame,
-    labels: list,
+    labels: list[str],
     cmap_name: str = "viridis",
     ax: Union[Axes, None] = None,
 ) -> Axes:

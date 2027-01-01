@@ -317,7 +317,7 @@ def grand_mean_normalization(
         Data to be normalized, with volumes on the first axis.
     mask : :obj:`~numpy.ndarray`, optional
         Boolean mask of volumes. If provided, only those volumes are considered.
-    center : float, optional
+    center : :obj:`float`, optional
         Central value around which to normalize the data.
     inplace : :obj:`bool`, optional
         If :obj:`False`, the normalization is performed on the original data.

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from collections import namedtuple
 from collections.abc import Mapping
+from os import PathLike
 from pathlib import Path
 from shutil import rmtree
 from tempfile import mkdtemp
@@ -97,15 +98,15 @@ def _to_nifti(
             data = np.round((np.clip(data, a_min, a_max) - a_min) / step).astype(np.int16)
             slope_inter = (step, a_min)
 
-    nii = nb.Nifti1Image(
+    nii = nb.Nifti1Image(  # type: ignore[no-untyped-call]
         data,
         affine,
         None,
     )
     if slope_inter is not None:
-        nii.header.set_slope_inter(*slope_inter)
-    nii.header.set_sform(affine, code=1)
-    nii.header.set_qform(affine, code=1)
+        nii.header.set_slope_inter(*slope_inter)  # type: ignore[no-untyped-call]
+    nii.header.set_sform(affine, code=1)  # type: ignore[no-untyped-call]
+    nii.header.set_qform(affine, code=1)  # type: ignore[no-untyped-call]
     nii.to_filename(filename)
 
 
@@ -227,10 +228,10 @@ def generate_command(
     fixedmask_path: str | Path | list[str] | None = None,
     movingmask_path: str | Path | list[str] | None = None,
     init_affine: str | Path | None = None,
-    align_config: Mapping | str | Path | None = None,
+    align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
     terminal_output: str | None = None,
     num_threads: int | None = None,
-    environ: dict | None = None,
+    environ: dict[str, str] | None = None,
     output_transform_prefix: str | None = None,
 ) -> Registration:
     """
@@ -373,7 +374,7 @@ def _run_registration(
     moving_path: str | Path,
     vol_idx: int,
     dirname: Path,
-    **kwargs,
+    **kwargs: Any,
 ) -> nt.base.BaseTransform:
     """
     Register the moving image to the fixed image.
@@ -452,7 +453,7 @@ class Ants(base.Registration):
 
     def __init__(
         self,
-        align_config: Mapping | str | Path | None = None,
+        align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
         *,
         workdir: str | Path | None = None,
         **kwargs: Any,
@@ -467,13 +468,22 @@ class Ants(base.Registration):
         self.workdir.mkdir(parents=True, exist_ok=True)
         self._mask: tuple[np.ndarray, Path] | None = None
 
-    def _register(self, fixed, moving, affine, mask, index, init, window) -> np.ndarray:
+    def _register(
+        self,
+        fixed: np.ndarray,
+        moving: np.ndarray,
+        affine: np.ndarray,
+        mask: np.ndarray | None,
+        index: int,
+        init: np.ndarray | None,
+        window: tuple[float, float] | None,
+    ) -> np.ndarray:
         mask_path = None
         if mask is not None:
             if self._mask is None or self._mask[0] is not mask:
                 # Written once for as long as the same mask comes, as the estimator did
                 path = self.workdir / "brainmask.nii"
-                nb.Nifti1Image(mask.astype(np.uint8), affine, None).to_filename(path)
+                nb.Nifti1Image(mask.astype(np.uint8), affine, None).to_filename(path)  # type: ignore[no-untyped-call]
                 self._mask = (mask, path)
             mask_path = self._mask[1]
 

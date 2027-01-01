@@ -596,8 +596,8 @@ def order_figure(
         )
     thirds = np.array_split(np.array(common), 3)
     for third in thirds:
-        ranks = [rank[i] for i in third]
-        median = np.median([passed[i] - start[i] for i in third])
+        ranks = [rank[int(i)] for i in third]
+        median = np.median([passed[int(i)] - start[int(i)] for i in third])
         ax.plot([min(ranks), max(ranks)], [median, median], color=INK, lw=2)
     result = decision["order"]
     ax.set_title(

@@ -25,11 +25,15 @@ jobs:
     steps:
       # CI starts on pull requests opened by the nipreps-spec0 app, unlike on those
       # opened with GITHUB_TOKEN (#651)
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app-token
         with:
           client-id: ${{ vars.SPEC0_APP_CLIENT_ID }}
           private-key: ${{ secrets.SPEC0_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
       # Python is excluded: dropping a Python version also changes the CI matrices,
       # tox.ini, the classifiers, ruff's target and the tools/ script headers (#644)
       - uses: scientific-python/spec0-action@7c875bc60508e9aab2bdb851e99bfcc53b283e94 # v1.6

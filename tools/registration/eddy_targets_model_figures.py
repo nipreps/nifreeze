@@ -613,8 +613,8 @@ def order_figure(rows: list[dict[str, Any]], decision: dict[str, Any], out: Path
                 label=f"b={int(shell)}",
             )
         for third in np.array_split(np.array(common), 3):
-            ranks = [updated[i]["rank"] for i in third]
-            gain = np.median([updated[i][PRIMARY] - held[i][PRIMARY] for i in third])
+            ranks = [updated[int(i)]["rank"] for i in third]
+            gain = np.median([updated[int(i)][PRIMARY] - held[int(i)][PRIMARY] for i in third])
             ax.plot([min(ranks), max(ranks)], [gain, gain], color=INK, lw=2)
         ax.set_title(
             f"{result['updated']} against {result['held']}: rho {result['rho']:+.2f}",

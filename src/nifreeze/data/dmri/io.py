@@ -191,11 +191,12 @@ def sidecar_phase_encoding(filename: Path | str) -> str | None:
     sidecar = filename.with_name(f"{stem}.json")
     if not sidecar.is_file():
         return None
-    return json.loads(sidecar.read_text()).get("PhaseEncodingDirection")
+    direction = json.loads(sidecar.read_text()).get("PhaseEncodingDirection")
+    return direction if isinstance(direction, str) else None
 
 
 def to_nifti(
-    dwi,
+    dwi: DWI,
     filename: Path | str | None = None,
     write_estimates: bool = False,
     order: int = 3,
@@ -269,10 +270,12 @@ def to_nifti(
                 stacklevel=2,
             )
     else:
+        bzero = dwi.bzero
+        assert bzero is not None
         # Prepend the b=0 to the volumes written, which are resampled if motion was estimated
         volumes = np.asanyarray(nii.dataobj)
-        data = np.concatenate((dwi.bzero[..., np.newaxis], volumes), axis=-1)  # type: ignore
-        nii = nb.Nifti1Image(data, nii.affine, nii.header)
+        data = np.concatenate((bzero[..., np.newaxis], volumes), axis=-1)
+        nii = nb.Nifti1Image(data, nii.affine, nii.header)  # type: ignore[no-untyped-call]
         # And its null gradient to their gradients, rotated if motion was estimated
         bvals = np.concatenate((np.zeros(1), bvals))
         bvecs = np.vstack((np.zeros((1, 3)), bvecs))

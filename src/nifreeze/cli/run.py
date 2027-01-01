@@ -27,10 +27,12 @@ import shutil
 import subprocess
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 from warnings import warn
 
 from nifreeze.cli.parser import DEFAULT_GEM_PASSES, parse_args
-from nifreeze.data import BaseDataset, load
+from nifreeze.data import load
+from nifreeze.data.base import BaseDataset
 from nifreeze.data.dmri import DWI
 from nifreeze.estimator import GEM_NAME, Estimator
 from nifreeze.registration.base import default_backend
@@ -49,7 +51,7 @@ GEM_SKIPPED_WARN_MSG = (
 """The default run skipping GEM warning message."""
 
 
-def gem_passes(requested: int | None, dataset: BaseDataset) -> int:
+def gem_passes(requested: int | None, dataset: BaseDataset[Any]) -> int:
     """
     The number of GEM passes a run makes.
 
@@ -124,7 +126,7 @@ def main(argv: list[str] | None = None) -> None:
     args, extra_kwargs, estimator_kwargs, model_kwargs = parse_args(argv)
 
     # Open the data with the given file path
-    dataset: BaseDataset = load(
+    dataset: BaseDataset[Any] = load(
         args.input_file,
         brainmask_file=args.brainmask if args.brainmask else None,
         **extra_kwargs,

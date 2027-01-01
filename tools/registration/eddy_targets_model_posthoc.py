@@ -80,8 +80,8 @@ def order_by_shell(rows: list[dict]) -> list[list[str]]:
                     f"b={int(shell)}",
                     str(len(members)),
                     *(f"{value:+.3f}" for value in thirds),
-                    f"{rho.statistic:+.2f} ({_p(rho.pvalue)})",
-                    f"{control_rho.statistic:+.2f} ({_p(control_rho.pvalue)})",
+                    f"{rho.statistic:+.2f} ({_p(float(rho.pvalue))})",
+                    f"{control_rho.statistic:+.2f} ({_p(float(control_rho.pvalue))})",
                 ]
             )
     return table

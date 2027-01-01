@@ -30,6 +30,7 @@ from argparse import (
     Namespace,
 )
 from pathlib import Path
+from typing import Any
 
 from nifreeze.data.dmri.utils import PHASE_ENCODING_DIRECTIONS
 from nifreeze.registration.base import AFFINE, BACKENDS
@@ -355,7 +356,9 @@ def _normalize_model_name(model_name: str) -> str:
     return model_name.lower().replace("single", "")
 
 
-def parse_args(argv: list[str] | None = None) -> tuple[Namespace, dict, dict, dict]:
+def parse_args(
+    argv: list[str] | None = None,
+) -> tuple[Namespace, dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Parse the command line arguments and return a curated arguments.
 
     Performs further checks to ensure that necessary data is provided for the
@@ -440,7 +443,7 @@ def _check_eddy(parser: ArgumentParser, args: Namespace) -> None:
         parser.error(EDDY_MODEL_ERROR_MSG)
 
 
-def _eddy_pass(args: Namespace, estimator_kwargs: dict) -> None:
+def _eddy_pass(args: Namespace, estimator_kwargs: dict[str, Any]) -> None:
     """
     Resolve the model of the eddy-current passes, and its fit mode, in ``args``.
 

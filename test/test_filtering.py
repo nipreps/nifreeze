@@ -324,7 +324,7 @@ def test_robust_minmax_normalization(
 
     _mask = mask if mask is not None else np.ones(data.shape[-1], dtype=bool)
     volumes = data[..., _mask]
-    reshape_shape = (-1, volumes.shape[-1]) if _mask is None else (-1, sum(_mask))
+    reshape_shape = (-1, sum(_mask))
     reshaped_data = volumes.reshape(reshape_shape)
     p5 = np.percentile(reshaped_data, p_min, axis=0)
     p95 = np.percentile(reshaped_data, p_max, axis=0)

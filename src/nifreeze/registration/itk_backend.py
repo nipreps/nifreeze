@@ -119,7 +119,9 @@ OUTSIDE_FAMILY_WARN_MSG = (
 """An initial mapping outside the 9-parameter family warning message."""
 
 
-def get_settings(align_config: Mapping[str, Any] | str | PathLike | None = None) -> dict:
+def get_settings(
+    align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
+) -> dict[str, Any]:
     """
     Read and validate ITK settings.
 
@@ -297,7 +299,7 @@ class ITK(Registration):
 
     def __init__(
         self,
-        align_config: Mapping[str, Any] | str | PathLike | None = None,
+        align_config: Mapping[str, Any] | str | PathLike[str] | None = None,
         *,
         seed: int | None = 12345,
         **kwargs: Any,
@@ -309,12 +311,12 @@ class ITK(Registration):
     @property
     def restricted(self) -> bool:
         """Whether the field is restricted to the phase-encoding direction."""
-        return self.align_config.get("restrict") == "phase-encoding"
+        return bool(self.align_config.get("restrict") == "phase-encoding")
 
     @property
     def fixed_motion(self) -> bool:
         """Whether the head motion stays as the start gives it (``motion: fixed``)."""
-        return self.align_config.get("motion") == "fixed"
+        return bool(self.align_config.get("motion") == "fixed")
 
     def split(
         self, matrix: np.ndarray, affine: np.ndarray
@@ -330,7 +332,16 @@ class ITK(Registration):
             return None
         return split_phase_encoding(matrix, phase_encoding_vector(self.phase_encoding, affine))
 
-    def _register(self, fixed, moving, affine, mask, index, init, window) -> np.ndarray:
+    def _register(
+        self,
+        fixed: np.ndarray,
+        moving: np.ndarray,
+        affine: np.ndarray,
+        mask: np.ndarray | None,
+        index: int,
+        init: np.ndarray | None,
+        window: tuple[float, float] | None,
+    ) -> np.ndarray:
         import itk
 
         if self.restricted and self.phase_encoding is None:
@@ -340,7 +351,7 @@ class ITK(Registration):
         fixed_values, moving_values = _prepare(fixed, moving, window, self.clip, settings)
         if self.debug_dir is not None:
             for name, values in (("predicted", fixed_values), ("sample", moving_values)):
-                nb.Nifti1Image(values, affine).to_filename(
+                nb.Nifti1Image(values, affine).to_filename(  # type: ignore[no-untyped-call]
                     self.debug_dir / f"{name}_{index:05d}.nii"
                 )
 
@@ -368,7 +379,7 @@ class ITK(Registration):
             total = np.eye(4)
             for member in members:  # applied last first
                 total = total @ _matrix(member)
-        return frame @ total @ np.linalg.inv(frame)
+        return np.asarray(frame @ total @ np.linalg.inv(frame))
 
     def _transform(
         self, start: np.ndarray, centre: np.ndarray, index: int

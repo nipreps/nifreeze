@@ -75,8 +75,12 @@ class AntsRegistration(Ants):
     """The estimator's ANTs path, in ``workdir`` and with seed 12345 by default."""
 
     def __init__(
-        self, workdir: Path | str, seed: int | None = 12345, align_config: Any = None, **kwargs
-    ):
+        self,
+        workdir: Path | str,
+        seed: int | None = 12345,
+        align_config: Any = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(align_config, seed=seed, workdir=workdir, **kwargs)
 
 
@@ -89,7 +93,7 @@ def registration_accuracy(
     model: str | Callable[..., Any] | None = None,
     fixed: Iterable[str] = FIXED,
     **model_kwargs: Any,
-) -> list[dict]:
+) -> list[dict[str, int | float | str]]:
     """
     Register each moved volume to each fixed image and measure the error.
 
@@ -131,7 +135,7 @@ def registration_accuracy(
 
     indices = sorted(truth)
     mask = np.asanyarray(reference.brainmask, dtype=bool)
-    mask_img = nb.Nifti1Image(mask.astype("uint8"), reference.affine)
+    mask_img = nb.Nifti1Image(mask.astype("uint8"), reference.affine)  # type: ignore[no-untyped-call]
 
     def predictions(dataset: DWI) -> dict[int, np.ndarray]:
         assert model is not None
@@ -143,9 +147,9 @@ def registration_accuracy(
         "moved": lambda: predictions(moved),
     }
 
-    rows = []
+    rows: list[dict[str, int | float | str]] = []
     for kind in fixed:
-        for index, target in targets[kind]().items():
+        for index, target in targets[kind]().items():  # type: ignore[no-untyped-call]
             start = perf_counter()
             estimated = register(
                 np.asarray(target, dtype="float32"),

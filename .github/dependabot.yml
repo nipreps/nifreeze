@@ -1,0 +1,28 @@
+# Set update schedule for GitHub Actions updates
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions-infrastructure:
+        patterns:
+          - "actions/*"
+      codecov:
+        patterns:
+          - "codecov/*"
+    cooldown:
+      default-days: 7
+  - package-ecosystem: uv
+    directory: "/"
+    labels: ["dependencies"]
+    schedule:
+      interval: "monthly"
+    groups:
+      uv:
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 7

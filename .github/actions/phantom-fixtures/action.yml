@@ -1,7 +1,7 @@
 name: Synthetic phantom fixture
 description: >-
   Restore the small synthetic dataset of ``tools/phantoms/phantom.py fixture`` from the
-  cache, or simulate it, and export its location as NIFREEZE_PHANTOMS.
+  cache, or simulate it, and return its location as an output.
 
 inputs:
   path:
@@ -27,12 +27,15 @@ runs:
         DATASET: ${{ inputs.path }}
       run: |
         DATASET="${DATASET/#\~/$HOME}"
-        echo "path=$DATASET" >> "$GITHUB_OUTPUT"
-        echo "NIFREEZE_PHANTOMS=$DATASET" >> "$GITHUB_ENV"
+        if [[ -z "$DATASET" || "$DATASET" == *$'\n'* || "$DATASET" == *$'\r'* ]]; then
+          echo "::error::Phantom fixture path must be a non-empty, single-line path"
+          exit 1
+        fi
+        printf 'path=%s\n' "$DATASET" >> "$GITHUB_OUTPUT"
 
     - name: Restore the dataset
       id: restore
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.locate.outputs.path }}
         # What the dataset depends on: the generator and its environment, the protocol,
@@ -51,12 +54,14 @@ runs:
     - name: Simulate the dataset
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
+      env:
+        NIFREEZE_PHANTOMS: ${{ steps.locate.outputs.path }}
       # As locked, which the key hashes; phantoms.yml reports a stale lock (#655)
       run: uv run --frozen tools/phantoms/phantom.py fixture --out "$NIFREEZE_PHANTOMS"
 
     - name: Save the dataset
       if: steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.locate.outputs.path }}
         key: ${{ steps.restore.outputs.cache-primary-key }}

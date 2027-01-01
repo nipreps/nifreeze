@@ -74,7 +74,7 @@ def get_data(img: ImgT, dtype: np.dtype | str | None = None) -> np.ndarray:
 
     header = img.header
 
-    def _no_slope_inter():
+    def _no_slope_inter() -> tuple[None, None]:
         return None, None
 
     # Typechecking whines about header not having get_slope_inter
