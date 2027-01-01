@@ -27,7 +27,7 @@ from pathlib import Path
 # docs:imports-start
 from nifreeze import data
 from nifreeze.estimator import Estimator
-from nifreeze.model.base import ExpectationModel
+from nifreeze.model.base import ExpectationModel, ModelFactory
 
 # docs:imports-end
 
@@ -73,6 +73,26 @@ def load_dmri(
         )
 
     return dataset
+
+
+def instantiate_estimator_with_model_name(dataset):
+    # docs:model-name-start
+    estimator = Estimator(model="mean", model_kwargs={"stat": "mean"}, strategy="random")
+    # docs:model-name-end
+
+
+def instantiate_estimator_with_factory(dataset):
+    # docs:model-factory-start
+    model = ModelFactory.init("mean", dataset=dataset, stat="mean")
+    estimator = Estimator(model=model, strategy="random")
+    # docs:model-factory-end
+
+
+def instantiate_estimator_with_model_instance(dataset):
+    # docs:model-instance-start
+    model = ExpectationModel(dataset, stat="mean")
+    estimator = Estimator(model=model, strategy="random")
+    # docs:model-instance-end
 
 
 def predict_volume(dataset):
