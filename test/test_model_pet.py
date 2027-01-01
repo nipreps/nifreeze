@@ -26,6 +26,7 @@ import sys
 
 import numpy as np
 import pytest
+from scipy import linalg as la
 from scipy.interpolate import BSpline
 
 from nifreeze.data.base import BaseDataset
@@ -221,6 +222,128 @@ def test_build_bspline_knots(x, order, n_ctrl):
         print(index)
         assert min(_x) >= valid_min, f"Training data {_x} has values < {valid_min}"
         assert max(_x) <= valid_max, f"Training data {_x} has values > {valid_max}"
+
+
+@pytest.mark.parametrize("lock_first, index", [(False, 2), (False, 1), (True, 3), (True, 0)])
+@pytest.mark.filterwarnings("ignore::nifreeze.model.base.SingleFitCanaryWarning")
+def test_fit_predict_after_locked_fit_smoke(setup_random_pet_data, lock_first, index):
+    pet_dataobj, affine, brainmask_dataobj, _, midframe, total_duration = setup_random_pet_data
+    pet_obj = PET(
+        dataobj=pet_dataobj,
+        affine=affine,
+        brainmask=brainmask_dataobj,
+        midframe=midframe,
+        total_duration=total_duration,
+    )
+    model = BSplinePETModel(pet_obj, n_ctrl=3, order=3)
+
+    if lock_first:
+        # Full fit locks coefficients in _locked_fit and returns None
+        full = model.fit_predict(index=None)
+        assert full is None
+        assert model._locked_fit is not None
+        assert model.is_fitted is True
+    else:
+        # LOVO fit predicts frame `index` without locking the model
+        first = model.fit_predict(index=index)
+        assert first is not None
+        assert first.shape == pet_obj.shape3d
+        assert model._locked_fit is None
+        assert not model.is_fitted
+
+    # Subsequent prediction at `index` returns a finite 3D float volume
+    pred = model.fit_predict(index=index)
+
+    assert pred is not None
+    assert pred.shape == pet_obj.shape3d
+    assert np.issubdtype(pred.dtype, np.floating)
+    assert np.isfinite(pred).all()
+
+
+def test_locked_fit_is_reused(setup_random_pet_data, monkeypatch):
+    """A locked fit is computed once and reused for subsequent predictions."""
+    pet_dataobj, affine, brainmask_dataobj, _, midframe, total_duration = setup_random_pet_data
+    pet_obj = PET(
+        dataobj=pet_dataobj,
+        affine=affine,
+        brainmask=brainmask_dataobj,
+        midframe=midframe,
+        total_duration=total_duration,
+    )
+    model = BSplinePETModel(pet_obj, n_ctrl=3, order=3)
+
+    call_count = 0
+    orig_lstsq = la.lstsq
+
+    def _counting_lstsq(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        return orig_lstsq(*args, **kwargs)
+
+    monkeypatch.setattr("nifreeze.model.pet.la.lstsq", _counting_lstsq)
+
+    full = model.fit_predict(index=None)
+    first = model.fit_predict(index=0)
+    second = model.fit_predict(index=1)
+
+    assert full is None
+    assert first is not None
+    assert second is not None
+    assert first.shape == pet_obj.shape3d
+    assert second.shape == pet_obj.shape3d
+    assert model._locked_fit is not None
+    assert model.is_fitted is True
+    assert call_count == 1
+
+
+@pytest.mark.filterwarnings("ignore::nifreeze.model.base.SingleFitCanaryWarning")
+def test_fit_predict_index_none_idempotent(setup_random_pet_data):
+    """Repeated calls with index=None keep the locked fit and return None."""
+    pet_dataobj, affine, brainmask_dataobj, _, midframe, total_duration = setup_random_pet_data
+    pet_obj = PET(
+        dataobj=pet_dataobj,
+        affine=affine,
+        brainmask=brainmask_dataobj,
+        midframe=midframe,
+        total_duration=total_duration,
+    )
+    model = BSplinePETModel(pet_obj, n_ctrl=3, order=3)
+
+    out1 = model.fit_predict(index=None)
+    assert out1 is None
+    assert model._locked_fit is not None
+    assert model.is_fitted is True
+
+    out2 = model.fit_predict(index=None)
+    assert out2 is None
+    assert model._locked_fit is not None
+    assert model.is_fitted is True
+
+
+@pytest.mark.filterwarnings("ignore::nifreeze.model.base.SingleFitCanaryWarning")
+def test_fit_predict_locked_then_index_uses_full_mask(setup_random_pet_data):
+    pet_dataobj, affine, brainmask_dataobj, _, midframe, total_duration = setup_random_pet_data
+    pet_obj = PET(
+        dataobj=pet_dataobj,
+        affine=affine,
+        brainmask=brainmask_dataobj,
+        midframe=midframe,
+        total_duration=total_duration,
+    )
+    model = BSplinePETModel(pet_obj, n_ctrl=3, order=3)
+
+    # Lock with full fit
+    out_full = model.fit_predict(index=None)
+    assert out_full is None
+    assert model.is_fitted
+    assert model._locked_fit is not None
+
+    # Held-out prediction uses locked fit branch
+    out_idx = model.fit_predict(index=0)
+    assert out_idx is not None
+    assert out_idx.shape == pet_obj.shape3d
+    assert np.issubdtype(out_idx.dtype, np.floating)
+    assert np.isfinite(out_idx).all()
 
 
 @pytest.mark.parametrize(
