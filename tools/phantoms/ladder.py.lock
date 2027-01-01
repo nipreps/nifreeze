@@ -1244,13 +1244,13 @@ all = [
     { name = "types-pyyaml", specifier = ">=6.0.12.20241221" },
     { name = "types-setuptools", specifier = ">=75.5.0.20241116" },
     { name = "types-tqdm", specifier = ">=4.67.0.20241119" },
-    { name = "virtualenv", specifier = "==21.18.0" },
+    { name = "virtualenv", specifier = "==21.19.0" },
 ]
 benchmark = [
     { name = "asv", specifier = "==0.6.6" },
     { name = "psutil", specifier = ">=6.1.1" },
     { name = "threadpoolctl", specifier = ">=3.6.0" },
-    { name = "virtualenv", specifier = "==21.18.0" },
+    { name = "virtualenv", specifier = "==21.19.0" },
 ]
 dev = [
     { name = "pre-commit", specifier = ">=4.1.0" },
