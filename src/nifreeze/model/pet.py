@@ -196,6 +196,8 @@ class BSplinePETModel(BasePETModel):
         "_n_ctrl": "Number of B-Spline control points",
     }
 
+    _locked_fit: np.ndarray | None
+
     def __init__(
         self,
         dataset: PET,
