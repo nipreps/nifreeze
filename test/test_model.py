@@ -22,11 +22,12 @@
 #
 """Unit tests exercising base model."""
 
-import builtins
 import contextlib
 import re
 import sys
-from typing import List, Union
+from importlib import import_module
+from types import MappingProxyType
+from typing import Union
 
 import numpy as np
 import pytest
@@ -39,23 +40,26 @@ from nifreeze.data.dmri.utils import (
     DEFAULT_MIN_S0,
 )
 from nifreeze.model.base import (
+    _CANONICAL_NAMES,
+    _MODEL_CAPABILITIES,
+    _MODEL_REGISTRY,
     MASK_ABSENCE_WARN_MSG,
+    MISSING_DATASET_ERROR_MSG,
+    NO_MODEL_IDENTIFIER_ERROR_MSG,
     PREDICTED_MAP_ERROR_MSG,
+    SUPPORTED_MODELS_SUFFIX_MSG,
     UNSUPPORTED_MODEL_ERROR_MSG,
+    ModelCapabilities,
+    ModelFactory,
+    _build_model_capabilities,
+    _infer_modalities,
 )
 
 
-# Dummy classes to simulate model factory essential features
-class DummyDMRIModel:
+class _DummyModel:
     def __init__(self, dataset, **kwargs):
-        self._dataset = dataset
-        self._kwargs = kwargs
-
-
-class DummyPETModel:
-    def __init__(self, dataset, **kwargs):
-        self._dataset = dataset
-        self._kwargs = kwargs
+        self.dataset = dataset
+        self.kwargs = kwargs
 
 
 class DummyDataset:
@@ -186,7 +190,156 @@ def test_expectation_model(request):
     assert pred2 is pred
 
 
+def test_registry_canonical_names():
+    """Ensure canonical names and values are present in the model registry."""
+    orphan_keys = set(_CANONICAL_NAMES) - set(_MODEL_REGISTRY)
+    orphan_targets = set(_CANONICAL_NAMES.values()) - set(_MODEL_REGISTRY)
+
+    assert not orphan_keys, f"Unregistered canonical keys: {sorted(orphan_keys)}"
+    assert not orphan_targets, f"Unregistered canonical targets: {sorted(orphan_targets)}"
+
+
+@pytest.mark.parametrize(("key", "target"), sorted(_MODEL_REGISTRY.items()))
+def test_registry_targets_importable(key, target):
+    """Verify every registered (module, class) target can be imported."""
+    module_name, class_name = target
+    module = import_module(module_name)
+
+    assert hasattr(module, class_name), f"{key!r} missing {class_name} in {module_name}"
+
+
+def test_registry_read_only_and_internal_mapping_match():
+    """Verify ModelFactory.registry() returns a read-only copy of the registry."""
+    reg = ModelFactory.registry()
+
+    assert isinstance(reg, MappingProxyType)
+    assert dict(reg) == _MODEL_REGISTRY
+    with pytest.raises(TypeError):
+        reg["custom"] = ("nifreeze.model.base", "TrivialModel")
+
+
+def test_factory_supported_models_with_aliases():
+    """Verify supported_models(include_aliases=True) matches all registry keys."""
+    models = ModelFactory.supported_models(include_aliases=True)
+
+    assert isinstance(models, tuple)
+    assert tuple(sorted(models)) == models
+    assert len(models) == len(_MODEL_REGISTRY)
+    assert set(models) == set(_MODEL_REGISTRY)
+
+
+def test_supported_models_canonical_exact_match():
+    """Verify supported_models(include_aliases=False) returns canonical keys."""
+    models = ModelFactory.supported_models(include_aliases=False)
+    expected = tuple(sorted(set(_CANONICAL_NAMES.values())))
+
+    assert isinstance(models, tuple)
+    assert models == expected
+
+
+def test_registry_aliases_by_class_exhaustive_partition():
+    """Verify aliases_by_class() partitions every registry key without drift."""
+    grouped = ModelFactory.aliases_by_class()
+    expected_classes = {cls_name for _, cls_name in _MODEL_REGISTRY.values()}
+
+    assert set(grouped) == expected_classes
+
+    flattened = [key for keys in grouped.values() for key in keys]
+    assert len(flattened) == len(_MODEL_REGISTRY)
+    assert set(flattened) == set(_MODEL_REGISTRY)
+
+    for keys in grouped.values():
+        assert tuple(sorted(keys)) == keys
+
+
+@pytest.mark.parametrize(
+    ("class_name", "expected_aliases"),
+    sorted(
+        (
+            cls_name,
+            tuple(sorted(k for k, (_, c) in _MODEL_REGISTRY.items() if c == cls_name)),
+        )
+        for cls_name in {c for _, c in _MODEL_REGISTRY.values()}
+    ),
+)
+def test_registry_aliases(class_name, expected_aliases):
+    """Verify aliases_by_class() groups each class with its expected keys."""
+    grouped = ModelFactory.aliases_by_class()
+
+    assert grouped[class_name] == expected_aliases
+
+
+@pytest.mark.parametrize(
+    ("module_name", "expected"),
+    [
+        ("nifreeze.model.dmri", (True, False, False)),
+        ("nifreeze.model.pet", (False, True, False)),
+        ("nifreeze.model.fmri", (False, False, True)),
+        ("nifreeze.model.base", (True, True, True)),
+        ("nifreeze.model.other", (False, False, False)),
+    ],
+)
+def test_infer_modalities(module_name, expected):
+    """Verify modality inference across known, base, and unknown modules."""
+    assert _infer_modalities(module_name) == expected
+
+
+def test_build_model_capabilities(monkeypatch):
+    """Verify capability builder deduplicates aliases and applies overrides."""
+    registry = {
+        "dti": ("nifreeze.model.dmri", "DTIModel"),
+        "dti-alias": ("nifreeze.model.dmri", "DTIModel"),
+        "base": ("nifreeze.model.base", "TrivialModel"),
+        "lovo": ("nifreeze.model.dmri", "GPLOOModel"),
+        "override": ("nifreeze.model.pet", "SpecialModel"),
+    }
+    monkeypatch.setattr(
+        "nifreeze.model.base._MODALITY_OVERRIDES",
+        {"SpecialModel": (True, False, True)},
+    )
+    monkeypatch.setattr(
+        "nifreeze.model.base._CLOSED_FORM_LOVO_CLASSES",
+        frozenset({"GPLOOModel"}),
+    )
+
+    caps = _build_model_capabilities(registry)
+
+    assert set(caps) == {"DTIModel", "TrivialModel", "GPLOOModel", "SpecialModel"}
+    assert caps["DTIModel"] == ModelCapabilities(dmri=True)
+    assert caps["TrivialModel"] == ModelCapabilities(dmri=True, pet=True, fmri=True)
+    assert caps["GPLOOModel"] == ModelCapabilities(dmri=True, closed_form_lovo=True)
+    assert caps["SpecialModel"] == ModelCapabilities(dmri=True, fmri=True)
+
+
+def test_registry_capabilities_exact_match():
+    """Ensure capability metadata covers every registered model class without extras."""
+    registered_classes = {cls_name for _, cls_name in _MODEL_REGISTRY.values()}
+    capability_classes = set(_MODEL_CAPABILITIES)
+
+    missing = sorted(registered_classes - capability_classes)
+    extra = sorted(capability_classes - registered_classes)
+
+    assert not missing, f"Missing capability metadata for classes: {missing}"
+    assert not extra, f"Capability metadata for unregistered classes: {extra}"
+
+
+@pytest.mark.parametrize("class_name", sorted(_MODEL_CAPABILITIES))
+def test_registry_capabilities_valid_entries(class_name):
+    """Verify every capability entry is well-typed and enables at least one modality."""
+    caps = _MODEL_CAPABILITIES[class_name]
+
+    assert isinstance(caps, ModelCapabilities), (
+        f"{class_name}: expected ModelCapabilities, got {type(caps).__name__}"
+    )
+    assert caps.dmri or caps.pet or caps.fmri, (
+        f"{class_name}: must enable at least one modality (dmri, pet, fmri)"
+    )
+
+
 def test_factory_none_raises(setup_random_base_data):
+    with pytest.raises(RuntimeError, match=NO_MODEL_IDENTIFIER_ERROR_MSG):
+        ModelFactory.init(None, dataset=object())
+
     dataobj, affine, brainmask, motion, datahdr = setup_random_base_data
     dataset: BaseDataset = BaseDataset(
         dataobj=dataobj,
@@ -195,16 +348,53 @@ def test_factory_none_raises(setup_random_base_data):
         motion=motion,
         datahdr=datahdr,
     )
-    with pytest.raises(RuntimeError, match="No model identifier provided."):
+    with pytest.raises(RuntimeError, match=NO_MODEL_IDENTIFIER_ERROR_MSG):
         model.ModelFactory.init(None, dataset=dataset)
 
 
-def test_model_factory_invalid_model():
-    model_name = "not_a_model"
-    with pytest.raises(
-        NotImplementedError, match=UNSUPPORTED_MODEL_ERROR_MSG.format(model=model_name)
-    ):
-        model.ModelFactory.init(model_name, dataset=DummyDataset())
+@pytest.mark.parametrize("model_key", ["not_a_model", "unknown", "s0_missing", "foo-bar"])
+def test_factory_invalid_model(model_key):
+    expected_prefix = UNSUPPORTED_MODEL_ERROR_MSG.format(model=model_key)
+    expected_suffix = SUPPORTED_MODELS_SUFFIX_MSG.split(":", maxsplit=1)[0]
+
+    with pytest.raises(NotImplementedError) as exc_info:
+        ModelFactory.init(model_key, dataset=object())
+
+    msg = str(exc_info.value)
+    assert expected_prefix in msg
+    assert expected_suffix in msg
+
+
+@pytest.mark.parametrize("model_key", ["trivial", "s0", "gqi"])
+def test_factory_missing_dataset_raises(model_key):
+    with pytest.raises(KeyError, match=MISSING_DATASET_ERROR_MSG):
+        ModelFactory.init(model_key)
+
+
+@pytest.mark.parametrize("uppercase", [False, True])
+@pytest.mark.parametrize(("model_key", "target"), sorted(_MODEL_REGISTRY.items()))
+def test_factory_init_success(monkeypatch, model_key, target, uppercase):
+    from types import SimpleNamespace
+
+    expected_module, expected_class = target
+    dataset = object()
+    imported = []
+
+    def fake_import(module_name):
+        imported.append(module_name)
+        return SimpleNamespace(**{expected_class: _DummyModel})
+
+    monkeypatch.setattr("nifreeze.model.base.import_module", fake_import)
+
+    key = model_key.upper() if uppercase else model_key
+    instance = ModelFactory.init(key, dataset=dataset, extra=1)
+
+    assert imported == [
+        expected_module
+    ]  # Check that the factory requests only the registered module
+    assert isinstance(instance, _DummyModel)
+    assert instance.dataset is dataset
+    assert instance.kwargs == {"extra": 1}
 
 
 @pytest.mark.parametrize(
@@ -303,66 +493,6 @@ def test_factory_avgdwi_variants(monkeypatch, name, setup_random_dwi_data):
             sys.modules["nifreeze.model.dmri"] = old_module
         else:
             del sys.modules["nifreeze.model.dmri"]
-
-
-@pytest.mark.parametrize(
-    "model_name, expected_cls",
-    [
-        ("gqi", DummyDMRIModel),
-        ("dti", DummyDMRIModel),
-        ("DTI", DummyDMRIModel),
-        ("dki", DummyDMRIModel),
-        ("pet", DummyPETModel),
-        ("PET", DummyPETModel),
-    ],
-)
-def test_model_factory_valid_models(monkeypatch, model_name, expected_cls):
-    # Track which module names were requested by the factory
-    imported_modules: List[str] = []
-
-    # Monkeypatch import_module to return a dummy module with DTIModel, DKIModel, etc.
-    class DummyDMRI:
-        DTIModel = DummyDMRIModel
-        DKIModel = DummyDMRIModel
-        GQIModel = DummyDMRIModel
-
-    def dummy_import_module(name):
-        imported_modules.append(name)
-        if name == "nifreeze.model.dmri":
-            return DummyDMRI
-        raise ImportError(f"Unexpected import: {name}")
-
-    # The PET branch uses a ``from ... import`` statement, so also track
-    # the module names passed to ``builtins.__import__``.
-    real_import = builtins.__import__
-
-    def tracking_import(name, *args, **kwargs):
-        imported_modules.append(name)
-        return real_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(model.pet, "BSplinePETModel", DummyPETModel)
-    monkeypatch.setattr("importlib.import_module", dummy_import_module)
-    monkeypatch.setattr(builtins, "__import__", tracking_import)
-    model_instance = model.ModelFactory.init(model_name, dataset=DummyDataset(), extra="value")
-    assert model_instance.__class__ is expected_cls
-    assert isinstance(model_instance._dataset, DummyDataset)
-    assert model_instance._kwargs.get("extra") == "value"
-
-    # Check the imported modules
-    if model_name.lower() == "pet":
-        assert "nifreeze.model.pet" in imported_modules, (
-            "Factory should import 'nifreeze.model.pet' when model_name is 'pet'"
-        )
-        assert "nifreeze.model.dmri" not in imported_modules, (
-            "Factory should not import 'nifreeze.model.dmri' when resolving PET models"
-        )
-    else:
-        assert "nifreeze.model.dmri" in imported_modules, (
-            "Factory should import 'nifreeze.model.dmri' for dMRI model names"
-        )
-        assert "nifreeze.model.pet" not in imported_modules, (
-            "Factory should not import 'nifreeze.model.pet' when resolving dMRI models"
-        )
 
 
 @pytest.mark.parametrize("name", ["pet", "PET"])

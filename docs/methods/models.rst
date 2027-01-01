@@ -6,67 +6,12 @@
 Model overview
 ==============
 
-The following table summarizes the available models, their applicability
-across imaging modalities, and whether they support closed-form prediction.
+The following table summarizes the models discoverable via
+:class:`~nifreeze.model.base.ModelFactory` and directly instantiable as Python
+classes, including their registered aliases, applicability across imaging
+modalities, and whether they support closed-form prediction.
 
-.. list-table::
-   :header-rows: 1
-
-   * - Model name
-     - dMRI
-     - PET
-     - fMRI
-     - Closed-form LOVO
-   * - :class:`Trivial <nifreeze.model.base.TrivialModel>`
-     - ✓
-     - ✓
-     - ✓
-     -
-   * - :class:`Expectation <nifreeze.model.base.ExpectationModel>`
-     - ✓
-     - ✓
-     - ✓
-     -
-   * - :class:`AverageDWI <nifreeze.model.dmri.AverageDWIModel>`
-     - ✓
-     -
-     -
-     -
-   * - :class:`DTI <nifreeze.model.dmri.DTIModel>`
-     - ✓
-     -
-     -
-     -
-   * - :class:`DKI <nifreeze.model.dmri.DKIModel>`
-     - ✓
-     -
-     -
-     -
-   * - :class:`GP <nifreeze.model.dmri.GPModel>`
-     - ✓
-     -
-     -
-     -
-   * - :class:`GPLOO <nifreeze.model.dmri.GPLOOModel>`
-     - ✓
-     -
-     -
-     - ✓
-   * - :class:`GQI <nifreeze.model.dmri.GQIModel>`
-     - ✓
-     -
-     -
-     -
-   * - :class:`GQIKRR <nifreeze.model.dmri.GQIKRRModel>`
-     - ✓
-     -
-     -
-     - ✓
-   * - :class:`BSpline <nifreeze.model.pet.BSplinePETModel>`
-     -
-     - ✓
-     -
-     -
+.. include:: /_generated/model_matrix.rst
 
 =====================
 Model implementation
