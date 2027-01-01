@@ -23,7 +23,6 @@
 
 from pathlib import Path
 
-import matplotlib
 import nibabel as nib
 import numpy as np
 import pytest
@@ -31,8 +30,6 @@ import pytest
 from nifreeze.data import dmri
 from nifreeze.data.base import BaseDataset
 from nifreeze.estimator import Estimator
-
-matplotlib.use("Agg")
 
 SHAPE_3D = (16, 16, 16)
 
